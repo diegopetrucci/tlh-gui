@@ -12,6 +12,12 @@ import type {
   RunningThreadsPolicy,
 } from "./app-update.js";
 
+const DETACHED_WORK_EVENT_TYPES: ReadonlySet<string> = new Set([
+  "item/started",
+  "item/backgroundTask/progress",
+  "item/backgroundTask/completed",
+]);
+
 const IDLE_SETTLE_MS = 5_000;
 
 export const AUTO_UPDATE_IDLE_MS = 15 * 60_000;
@@ -93,6 +99,7 @@ export function createScheduledAppUpdateService(args: {
   autoIdleMs?: number;
   autoUpdate: AutoAppUpdateStore;
   countRunningThreads: () => number;
+  hasActiveDetachedWork: () => boolean;
   inner: AppUpdateService;
   logger: ServerLogger;
   notifyChanged: () => void;
@@ -124,8 +131,9 @@ export function createScheduledAppUpdateService(args: {
       : Math.max(0, idleSince + requiredIdleMs(schedule) - Date.now());
 
   const observeRunningThreads = (runningThreadCount: number): void => {
-    if (runningThreadCount > 0) idleSince = null;
-    else idleSince ??= Date.now();
+    if (runningThreadCount > 0 || args.hasActiveDetachedWork()) {
+      idleSince = null;
+    } else idleSince ??= Date.now();
   };
 
   const serialize = <T>(operation: () => Promise<T>): Promise<T> => {
@@ -174,7 +182,9 @@ export function createScheduledAppUpdateService(args: {
     kind: "wait",
     shouldDefer: (runningThreadCount) => {
       if (starting !== schedule) return true;
-      if (runningThreadCount === 0) return false;
+      if (runningThreadCount === 0 && !args.hasActiveDetachedWork()) {
+        return false;
+      }
       if (!startInFlight) {
         args.logger.info(
           { runningThreadCount },
@@ -213,7 +223,7 @@ export function createScheduledAppUpdateService(args: {
       if (schedule === null) return;
       const runningThreadCount = args.countRunningThreads();
       observeRunningThreads(runningThreadCount);
-      if (runningThreadCount > 0) return;
+      if (runningThreadCount > 0 || args.hasActiveDetachedWork()) return;
       if (remainingIdleMs(schedule) > 0) {
         checkIdle(0);
         return;
@@ -238,7 +248,11 @@ export function createScheduledAppUpdateService(args: {
 
   function checkIdle(runningThreadCount: number): void {
     observeRunningThreads(runningThreadCount);
-    if (waiting === null || runningThreadCount > 0) {
+    if (
+      waiting === null ||
+      runningThreadCount > 0 ||
+      args.hasActiveDetachedWork()
+    ) {
       clearSettleTimer();
       return;
     }
@@ -350,16 +364,23 @@ export function createScheduledAppUpdateService(args: {
     if (message.entity === "system") {
       return;
     }
-    if (
-      threadChangePending ||
-      message.entity !== "thread" ||
-      !message.changes.some(
+    if (threadChangePending || message.entity !== "thread") {
+      return;
+    }
+    const relevant =
+      message.changes.some(
         (change) =>
           change === "status-changed" ||
           change === "thread-deleted" ||
           change === "archived-changed",
-      )
-    ) {
+      ) ||
+      (message.changes.includes("events-appended") &&
+        (message.metadata?.backgroundActivityChanged === true ||
+          (message.metadata?.eventTypes?.some((eventType) =>
+            DETACHED_WORK_EVENT_TYPES.has(eventType),
+          ) ??
+            false)));
+    if (!relevant) {
       return;
     }
     threadChangePending = true;

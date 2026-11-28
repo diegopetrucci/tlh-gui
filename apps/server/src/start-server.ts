@@ -1,3 +1,4 @@
+import { hasActiveTlhDetachedWork } from "./services/threads/background-task-reconciliation.js";
 import { createDesktopAppUpdateService } from "./services/system/desktop-app-update.js";
 import {
   AUTO_UPDATE_CHECK_MS,
@@ -294,6 +295,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
       ? createDesktopUpdateChannel(process)
       : null;
   const countRunningThreads = (): number => listRunningThreads(db).length;
+  const hasTlhDetachedWork = (): boolean => hasActiveTlhDetachedWork(db);
   const threadsResumeAfterRestart = (): boolean =>
     getAppSettings(db).resumeThreadsAfterRestart;
   const sendHoldDeps = {
@@ -346,6 +348,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
   const appUpdate = createScheduledAppUpdateService({
     autoCheckMs: AUTO_UPDATE_CHECK_MS,
     countRunningThreads,
+    hasActiveDetachedWork: hasTlhDetachedWork,
     inner: appUpdateService,
     logger,
     notifyChanged: notifyAppUpdateChanged,

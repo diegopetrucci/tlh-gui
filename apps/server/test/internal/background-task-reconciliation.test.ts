@@ -20,7 +20,10 @@ import {
   turnScope,
 } from "@bb/domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { settleDanglingBackgroundTasks } from "../../src/services/threads/background-task-reconciliation.js";
+import {
+  hasActiveTlhDetachedWork,
+  settleDanglingBackgroundTasks,
+} from "../../src/services/threads/background-task-reconciliation.js";
 import { handleDaemonSocketClosed } from "../../src/internal/session-owner-side-effects.js";
 import { onDaemonSocketOpen } from "../../src/ws/daemon-protocol.js";
 import { runThreadLifecycleTransaction } from "../../src/services/threads/lifecycle/run.js";
@@ -1532,6 +1535,56 @@ describe("active thread disconnect reconciliation triggers", () => {
           .map((row) => row.type),
       ).toEqual([]);
       harness.hub.cancelPendingDaemonDisconnect(session.id);
+    });
+  });
+});
+
+describe("hasActiveTlhDetachedWork", () => {
+  it("is true only for open pending or running TLH detached runs", async () => {
+    await withTestHarness(async (harness) => {
+      const { db } = harness.deps;
+      expect(hasActiveTlhDetachedWork(db)).toBe(false);
+
+      seedOpenBackgroundTaskThread(harness, {
+        familyId: "pi:detached:run-paused",
+        taskStatus: "paused",
+        taskType: "local_subagent",
+      });
+      seedOpenBackgroundTaskThread(harness, {
+        familyId: "pi:detached:run-wrong-type",
+        taskType: "local_workflow",
+      });
+      seedOpenBackgroundTaskThread(harness, { itemId: "task:plain" });
+      seedOpenBackgroundTaskThread(harness, {
+        familyId: "other:family",
+        taskType: "local_subagent",
+      });
+      expect(hasActiveTlhDetachedWork(db)).toBe(false);
+
+      const running = seedOpenBackgroundTaskThread(harness, {
+        familyId: "pi:detached:run-live",
+        taskType: "local_subagent",
+      });
+      expect(hasActiveTlhDetachedWork(db)).toBe(true);
+
+      seedStoredEvent(harness.deps, {
+        threadId: running.thread.id,
+        environmentId: running.environment.id,
+        sequence: 4,
+        type: "item/backgroundTask/completed",
+        scope: threadScope(),
+        providerThreadId: "claude-session-1",
+        itemId: running.itemId,
+        itemKind: "backgroundTask",
+        data: backgroundTaskItemData({
+          familyId: "pi:detached:run-live",
+          itemId: running.itemId,
+          status: "completed",
+          taskStatus: "completed",
+          taskType: "local_subagent",
+        }),
+      });
+      expect(hasActiveTlhDetachedWork(db)).toBe(false);
     });
   });
 });

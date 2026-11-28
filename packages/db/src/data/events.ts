@@ -5344,6 +5344,66 @@ export function listOpenBackgroundTaskItemRowsForHost(
   );
 }
 
+export function listOpenTlhDetachedBackgroundTaskItemRows(
+  db: DbQueryConnection,
+): OpenBackgroundTaskItemRow[] {
+  const startedType = "item/started" satisfies ThreadEventType;
+  const progressType = "item/backgroundTask/progress" satisfies ThreadEventType;
+  const completedType =
+    "item/backgroundTask/completed" satisfies ThreadEventType;
+  const settled = alias(events, "settled_tlh_detached_background_task");
+
+  const rows = db
+    .select({
+      data: sql<string>`${events.data}`,
+      environmentId: sql<string | null>`threads.environment_id`,
+      itemId: sql<string | null>`${events.itemId}`,
+      providerThreadId: sql<string | null>`${events.providerThreadId}`,
+      threadId: sql<string>`${events.threadId}`,
+      type: sql<ThreadEventType>`${events.type}`,
+    })
+    .from(
+      sql`${threads} CROSS JOIN ${events} INDEXED BY events_background_task_thread_type_item_sequence_idx`,
+    )
+    .where(
+      and(
+        eq(events.threadId, threads.id),
+        isNull(threads.deletedAt),
+        sql`${events.itemKind} = 'backgroundTask'`,
+        inArray(events.type, [startedType, progressType]),
+        isNotNull(events.itemId),
+        sql`json_extract(${events.data}, '$.item.familyId') LIKE 'pi:detached:%'`,
+        sql`json_extract(${events.data}, '$.item.taskStatus') IN ('pending', 'running')`,
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(settled)
+            .where(
+              and(
+                eq(settled.threadId, events.threadId),
+                sql`${settled.itemKind} = 'backgroundTask'`,
+                eq(settled.itemId, events.itemId),
+                eq(settled.type, completedType),
+              ),
+            ),
+        ),
+        sql`${events.sequence} = (
+          SELECT MAX(latest.sequence)
+          FROM events latest
+          WHERE latest.thread_id = ${events.threadId}
+            AND latest.item_kind = 'backgroundTask'
+            AND latest.item_id = ${events.itemId}
+            AND latest.type IN (${startedType}, ${progressType})
+        )`,
+      ),
+    )
+    .all();
+
+  return rows.flatMap((row) =>
+    row.itemId === null ? [] : [{ ...row, itemId: row.itemId }],
+  );
+}
+
 export function listOwnerStoppedBackgroundTaskRowsForHost(
   db: DbQueryConnection,
   args: ListOwnerStoppedBackgroundTaskRowsForHostArgs,

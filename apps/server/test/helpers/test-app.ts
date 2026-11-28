@@ -39,6 +39,7 @@ import {
   createAppUpdateService,
   type AppUpdateService,
 } from "../../src/services/system/app-update.js";
+import { hasActiveTlhDetachedWork } from "../../src/services/threads/background-task-reconciliation.js";
 import { createScheduledAppUpdateService } from "../../src/services/system/app-update-schedule.js";
 import { createAppUpdateSendHold } from "../../src/services/system/app-update-send-hold.js";
 import {
@@ -301,6 +302,7 @@ export async function createTestAppHarness(
   const appUpdate = createScheduledAppUpdateService({
     autoCheckMs: null,
     countRunningThreads,
+    hasActiveDetachedWork: () => hasActiveTlhDetachedWork(db),
     inner:
       appUpdateService ??
       createAppUpdateService({

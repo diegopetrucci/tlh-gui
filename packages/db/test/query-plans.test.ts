@@ -39,6 +39,7 @@ import {
   listLatestThreadStateEventRowsByThreadIds,
   listLatestOpenBackgroundTaskStateRowsForThread,
   listOpenBackgroundTaskItemRowsForHost,
+  listOpenTlhDetachedBackgroundTaskItemRows,
   listOpenBackgroundTaskItemRowsForThread,
   listStoredBufferedTextDeltaRowsByItems,
   listStoredClientTurnRequestIdsInRange,
@@ -968,8 +969,9 @@ describe("slow query index plans", () => {
         }).map((row) => row.itemId),
       ).toEqual(["bg-open"]);
       listOpenBackgroundTaskItemRowsForHost(db, { hostId: host.id });
+      listOpenTlhDetachedBackgroundTaskItemRows(db);
     });
-    expect(captured).toHaveLength(2);
+    expect(captured).toHaveLength(3);
     for (const query of captured) {
       const details = queryPlanDetails({ db, ...query });
       expect(details).toMatch(

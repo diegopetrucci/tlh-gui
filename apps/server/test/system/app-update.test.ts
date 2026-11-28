@@ -632,6 +632,7 @@ function createScheduledService(args: {
   runningThreads: number;
 }) {
   const running = { count: args.runningThreads };
+  const detached = { active: false };
   const latest = { version: "1.1.0" };
   const skipped = { key: null as string | null };
   const auto = { enabled: args.autoCheck === true };
@@ -668,6 +669,7 @@ function createScheduledService(args: {
       },
     },
     countRunningThreads,
+    hasActiveDetachedWork: () => detached.active,
     inner,
     logger: testLogger,
     notifyChanged,
@@ -705,6 +707,23 @@ function createScheduledService(args: {
       });
     }
   };
+  const setDetachedWork = (
+    active: boolean,
+    metadata: NonNullable<
+      Extract<ServerChangedMessage, { entity: "thread" }>["metadata"]
+    >,
+  ): void => {
+    detached.active = active;
+    for (const listener of listeners) {
+      listener({
+        changes: ["events-appended"],
+        entity: "thread",
+        id: "thr_1",
+        metadata,
+        type: "changed",
+      });
+    }
+  };
   const applyRequests = () =>
     launcher.requests.filter((request) => request.type === "apply");
   return {
@@ -716,6 +735,7 @@ function createScheduledService(args: {
     launcher,
     notifyChanged,
     service,
+    setDetachedWork,
     setRunningThreads,
     skipped,
   };
@@ -1121,6 +1141,118 @@ describe("app update scheduled for when threads finish", () => {
     expect(
       (await service.getStatus({ forceRefresh: false })).scheduled,
     ).not.toBeNull();
+  });
+});
+
+describe("app update scheduling around TLH detached runs", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({
+      toFake: [
+        "Date",
+        "setTimeout",
+        "clearTimeout",
+        "setInterval",
+        "clearInterval",
+      ],
+    });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("defers a scheduled update while a detached run is active and starts after it settles", async () => {
+    const { applyRequests, service, setDetachedWork } = createScheduledService({
+      runningThreads: 0,
+    });
+    setDetachedWork(true, { backgroundActivityChanged: true });
+
+    const status = await service.schedule();
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(status.scheduled).not.toBeNull();
+    expect(applyRequests()).toEqual([]);
+
+    setDetachedWork(false, { backgroundActivityChanged: true });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(applyRequests()).toHaveLength(1);
+  });
+
+  it("defers at the final checkpoint when a detached run starts during the download", async () => {
+    const { applyRequests, launcher, service, setDetachedWork } =
+      createScheduledService({ runningThreads: 0 });
+    await service.schedule();
+
+    setDetachedWork(true, { eventTypes: ["item/started"] });
+    launcher.push(READY_STATUS);
+
+    expect(launcher.requests.at(-1)).toEqual({ type: "defer" });
+    expect(
+      (await service.getStatus({ forceRefresh: false })).scheduled,
+    ).not.toBeNull();
+
+    launcher.push({});
+    setDetachedWork(false, { eventTypes: ["item/backgroundTask/completed"] });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(applyRequests()).toHaveLength(2);
+  });
+
+  it("requires a full idle window after a detached run settles", async () => {
+    const { applyRequests, service, setDetachedWork } = createScheduledService({
+      autoCheck: true,
+      runningThreads: 0,
+    });
+    setDetachedWork(true, { eventTypes: ["item/backgroundTask/progress"] });
+    await vi.advanceTimersByTimeAsync(AUTO_UPDATE_CHECK_MS.first);
+    expect(await service.getStatus({ forceRefresh: false })).toMatchObject({
+      scheduled: { requiredIdleMs: AUTO_UPDATE_IDLE_MS },
+    });
+
+    await vi.advanceTimersByTimeAsync(AUTO_UPDATE_IDLE_MS * 2);
+    expect(applyRequests()).toEqual([]);
+
+    setDetachedWork(false, { backgroundActivityChanged: true });
+    await vi.advanceTimersByTimeAsync(AUTO_UPDATE_IDLE_MS - 1_000);
+    expect(applyRequests()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(applyRequests()).toHaveLength(1);
+  });
+
+  it("re-checks when server reconciliation completes a run without the activity flag", async () => {
+    const { applyRequests, service, setDetachedWork } = createScheduledService({
+      runningThreads: 0,
+    });
+    setDetachedWork(true, { backgroundActivityChanged: true });
+    await service.schedule();
+
+    setDetachedWork(false, { eventTypes: ["item/backgroundTask/completed"] });
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    expect(applyRequests()).toHaveLength(1);
+  });
+
+  it("does not re-check for unrelated appended events", async () => {
+    const { applyRequests, service, setDetachedWork } = createScheduledService({
+      runningThreads: 0,
+    });
+    setDetachedWork(true, { backgroundActivityChanged: true });
+    await service.schedule();
+
+    setDetachedWork(false, { eventTypes: ["item/completed"] });
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(applyRequests()).toEqual([]);
+  });
+
+  it("keeps the manual running-thread check independent of detached runs", async () => {
+    const { applyRequests, service, setDetachedWork } = createScheduledService({
+      runningThreads: 0,
+    });
+    setDetachedWork(true, { backgroundActivityChanged: true });
+
+    const status = await service.apply({ confirmInterruptingThreads: false });
+
+    expect(status.runningThreadCount).toBe(0);
+    expect(applyRequests()).toHaveLength(1);
   });
 });
 
