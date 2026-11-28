@@ -425,6 +425,7 @@ describe("retries going first", () => {
 
   it("leaves retry order and holding as before with the experiment off", async () => {
     await withTestHarness(async (harness) => {
+      continueAfterRestarts(harness, false);
       const thread = await failWithScheduledRetryBehindAMessage(harness);
 
       expect(queue(harness, thread.id).map((row) => row.payload.kind)).toEqual([
@@ -775,6 +776,45 @@ describe("resuming threads after a restart", () => {
     });
   });
 
+  it("resumes an active parent once without relaunching or naming its live TLH detached run", async () => {
+    await withTestHarness(async (harness) => {
+      const fixture = seedHostWithProject(harness);
+      const running = seedRunningThread(harness, fixture);
+      seedNextEvent(harness, fixture, {
+        providerThreadId: running.providerThreadId,
+        threadId: running.thread.id,
+        turnId: running.turnId,
+        type: "item/started",
+        data: {
+          item: {
+            type: "backgroundTask",
+            id: "run-live",
+            familyId: "pi:detached:run-live",
+            taskType: "local_subagent",
+            description: "TLH detached subagent run",
+            status: "pending",
+            taskStatus: "running",
+            skipTranscript: false,
+            foreground: false,
+          },
+        },
+      });
+
+      await restartDaemon(harness, fixture);
+      await sweepPastResume(harness);
+
+      const texts = requestTexts(harness, running.thread.id);
+      expect(texts).toHaveLength(2);
+      expect(texts[1]).toEqual(RESUMED_WHILE_WORKING);
+      expect(texts[1]).not.toContain("TLH detached");
+      expect(texts[1]).not.toContain("background work");
+      expect(queue(harness, running.thread.id)).toEqual([]);
+
+      await sweepPastResume(harness);
+      expect(requestTexts(harness, running.thread.id)).toHaveLength(2);
+    });
+  });
+
   it("leaves an idle thread alone when its background command was stopped by the agent or the user", async () => {
     await withTestHarness(async (harness) => {
       continueAfterRestarts(harness, true);
@@ -836,6 +876,7 @@ describe("resuming threads after a restart", () => {
 
   it("leaves an idle thread whose background command the restart stopped alone while the experiment is off", async () => {
     await withTestHarness(async (harness) => {
+      continueAfterRestarts(harness, false);
       const fixture = seedHostWithProject(harness);
       const waiting = seedRunningThread(harness, fixture);
       seedBackgroundCommand(harness, fixture, waiting, {
@@ -919,6 +960,7 @@ describe("resuming threads after a restart", () => {
 
   it("leaves cut threads in error while the experiment is off", async () => {
     await withTestHarness(async (harness) => {
+      continueAfterRestarts(harness, false);
       const fixture = seedHostWithProject(harness);
       const first = seedRunningThread(harness, fixture);
 

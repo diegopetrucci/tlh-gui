@@ -8,9 +8,11 @@ import { z } from "zod";
 import {
   claimQueuedThreadMessageGroup,
   environments,
+  getAppSettings,
   getLatestThreadSequence,
   getThread,
   listQueuedThreadMessages,
+  setAppSettings,
   setThreadExecutionOverride,
 } from "@bb/db";
 import type { ThreadQueuedMessage } from "@bb/domain";
@@ -794,6 +796,10 @@ describe("retrying a failed turn", () => {
 
   it("keeps a separate retry for every input the provider never accepted", async () => {
     await withTestHarness(async (harness) => {
+      setAppSettings(harness.db, {
+        ...getAppSettings(harness.db),
+        resumeThreadsAfterRestart: false,
+      });
       const { environment, thread } = seedFailableThread(
         harness,
         "host-unaccepted",
@@ -831,6 +837,10 @@ describe("retrying a failed turn", () => {
 
   it("gives an accepted failure its own retry when the thread's only retry is Not sent", async () => {
     await withTestHarness(async (harness) => {
+      setAppSettings(harness.db, {
+        ...getAppSettings(harness.db),
+        resumeThreadsAfterRestart: false,
+      });
       const { environment, requestId, thread } = seedFailableThread(
         harness,
         "host-join-not-sent",

@@ -487,4 +487,4 @@ Restart bb after changes. Proxy support requires Node 22.21+, 24.5+, or 26;
 daemon WebSockets follow it, but other custom socket/agent libraries can still
 bypass it.
 
-Resume interrupted threads after a restart is available in Settings → General (default off). Toggle it with `bb settings general resumeThreadsAfterRestart true` or `false`, or through the SDK’s `system.updateGeneralSettings`. Existing experiment opt-ins are preserved.
+Resume interrupted threads after a restart is available in Settings → General (default on). Turn it off with `bb settings general resumeThreadsAfterRestart false` (or `true` to turn it back on), or through the SDK’s `system.updateGeneralSettings`. Existing experiment opt-ins and explicit off choices are preserved.

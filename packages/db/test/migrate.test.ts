@@ -1845,7 +1845,7 @@ describe("migrate", () => {
             : { value: expected, updatedAt: existing === null ? 1234 : 5678 },
         );
         expect(getAppSettings(db).resumeThreadsAfterRestart).toBe(
-          expected === "true",
+          expected !== "false",
         );
       } finally {
         closeConnection(db);
@@ -1891,7 +1891,7 @@ describe("migrate", () => {
         showDiagnosticEvents: true,
         keepHistoryAfterContextClear: false,
         summarizeShellCommands: true,
-        resumeThreadsAfterRestart: false,
+        resumeThreadsAfterRestart: true,
         providerOrder: [],
         defaultProviderId: null,
         providerCompletedTurnDisplay: {},

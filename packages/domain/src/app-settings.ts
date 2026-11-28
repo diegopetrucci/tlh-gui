@@ -70,7 +70,7 @@ export const defaultAppSettings: AppSettings = {
   showDiagnosticEvents: false,
   keepHistoryAfterContextClear: false,
   summarizeShellCommands: true,
-  resumeThreadsAfterRestart: false,
+  resumeThreadsAfterRestart: true,
   providerOrder: [],
   defaultProviderId: null,
   providerCompletedTurnDisplay: {},

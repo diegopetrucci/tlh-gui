@@ -131,4 +131,4 @@ Lifecycle:
   storage first stops processes whose working directory is inside it,
   including dev servers in nested checkouts (macOS and Linux only).
 
-Resume interrupted threads after a restart is available in Settings → General (default off). Toggle it with `bb settings general resumeThreadsAfterRestart true` or `false`, or through the SDK’s `system.updateGeneralSettings`. Existing experiment opt-ins are preserved.
+Resume interrupted threads after a restart is available in Settings → General (default on). Turn it off with `bb settings general resumeThreadsAfterRestart false` (or `true` to turn it back on), or through the SDK’s `system.updateGeneralSettings`. Existing experiment opt-ins and explicit off choices are preserved.

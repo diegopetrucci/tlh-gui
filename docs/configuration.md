@@ -469,7 +469,7 @@ runs into an existing thread report `automation`. `bb thread spawn` run inside a
 sends that thread as `senderThreadId`; the new thread reports `agent` when the sender has a
 turn running, and `user` otherwise.
 
-Resume interrupted threads after a restart is available in Settings → General (default off). Toggle it with `bb settings general resumeThreadsAfterRestart true` or `false`, or through the SDK’s `system.updateGeneralSettings`. Existing experiment opt-ins are preserved.
+Resume interrupted threads after a restart is available in Settings → General (default on). Turn it off with `bb settings general resumeThreadsAfterRestart false` (or `true` to turn it back on), or through the SDK’s `system.updateGeneralSettings`. Existing experiment opt-ins and explicit off choices are preserved.
 
 - `resumeThreadsAfterRestart` resumes threads a
   restart cut off. When a machine's daemon comes back as a new process (bb
