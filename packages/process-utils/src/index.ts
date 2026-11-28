@@ -18,3 +18,4 @@ export * from "./host-toolchain.js";
 export * from "./host-process.js";
 export { inheritedNodeNetworkArgs, nodeNetworkArgs } from "./node-network.js";
 export * from "./agent-session-env.js";
+export * from "./workload-priority.js";

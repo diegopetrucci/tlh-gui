@@ -6,6 +6,7 @@ import { createMigratedConnection } from "@bb/db/testing";
 import { defaultAppSettings } from "@bb/domain";
 import { withTestHarness } from "../helpers/test-app.js";
 import { DEFAULTS } from "@bb/config/defaults";
+import { loadServerConfig } from "@bb/config/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   appInstallFromServerConfig,
@@ -86,6 +87,7 @@ describe("telemetry service", () => {
       expect(payload).toMatchObject({
         api_key: "phc_test",
         distinct_id: persistedId,
+        properties: { $process_person_profile: false },
       });
     }
     expect(calls[0]?.payload).toMatchObject({
@@ -117,50 +119,6 @@ describe("telemetry service", () => {
         message_source: "thread_send",
         provider: "codex",
       },
-    });
-  });
-
-  it("adds shared properties such as a flag variant to later events", async () => {
-    const telemetry = await createTelemetryService({
-      apiKey: "phc_test",
-      appInstall: null,
-      appSurface: "web",
-      appVersion: "1.2.3",
-      dataDir,
-      telemetryEnabled: true,
-      enabled: true,
-      logger: createTestLogger(),
-    });
-    telemetry.capture({ name: "app_started" });
-    telemetry.setSharedProperty("$feature/setup-guide-redesign", "new");
-    telemetry.capture({
-      name: "turn_finished",
-      properties: {
-        outcome: "succeeded",
-        error_category: "none",
-        provider: "codex",
-        install_turn_number: 1,
-        execution_location: "server_machine",
-      },
-    });
-
-    const payloads = fetchMock.mock.calls.map((call) => {
-      const [, init] = call as [string, { body: string }];
-      return JSON.parse(init.body) as { properties: Record<string, unknown> };
-    });
-    expect(payloads[0]?.properties).not.toHaveProperty(
-      "$feature/setup-guide-redesign",
-    );
-    expect(payloads[1]?.properties).toMatchObject({
-      "$feature/setup-guide-redesign": "new",
-      install_turn_number: 1,
-      outcome: "succeeded",
-    });
-    expect(telemetry.featureFlagIdentity()).toEqual({
-      apiKey: "phc_test",
-      distinctId: (
-        await readFile(join(dataDir, "telemetry-id"), "utf8")
-      ).trim(),
     });
   });
 
@@ -403,5 +361,44 @@ describe("telemetry service", () => {
         "Telemetry event send failed",
       );
     });
+  });
+});
+
+describe("fork telemetry defaults", () => {
+  let dataDir: string;
+
+  beforeEach(async () => {
+    dataDir = await mkdtemp(join(tmpdir(), "bb-fork-telemetry-test-"));
+  });
+
+  afterEach(async () => {
+    vi.unstubAllGlobals();
+    await rm(dataDir, { recursive: true, force: true });
+  });
+
+  it("sends no capture requests with default config", async () => {
+    const globalFetch = vi.fn<typeof globalThis.fetch>();
+    vi.stubGlobal("fetch", globalFetch);
+    const serverConfig = loadServerConfig({
+      env: { BB_DATA_DIR: dataDir, NODE_ENV: "production" },
+    });
+    expect(serverConfig.BB_TELEMETRY).toBe(false);
+    expect(serverConfig.BB_POSTHOG_API_KEY).toBe("");
+
+    const telemetry = await createTelemetryService({
+      apiKey: serverConfig.BB_POSTHOG_API_KEY,
+      appInstall: null,
+      appSurface: serverConfig.BB_APP_SURFACE,
+      appVersion: serverConfig.BB_APP_VERSION,
+      dataDir,
+      enabled: serverConfig.BB_TELEMETRY,
+      logger: createTestLogger(),
+      telemetryEnabled: true,
+    });
+    telemetry.setEnabled(true);
+    expect(telemetry.isEnabled()).toBe(false);
+    telemetry.capture({ name: "app_started" });
+
+    expect(globalFetch).not.toHaveBeenCalled();
   });
 });

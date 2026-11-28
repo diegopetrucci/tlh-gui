@@ -23,10 +23,8 @@ import {
   resetActiveThreadEventPruningState,
 } from "../system/event-pruning.js";
 import { emitPluginThreadArchived } from "../plugins/plugin-thread-events.js";
-import {
-  dispatchSettledArchivedThreadProviderArchiveCommand,
-  requestThreadStopForCurrentState,
-} from "./thread-lifecycle.js";
+import { requestThreadStopForCurrentState } from "./thread-lifecycle.js";
+import { dispatchSettledArchivedThreadProviderArchiveCommand } from "./lifecycle/finish.js";
 import { settleDanglingBackgroundTasksForThread } from "./background-task-reconciliation.js";
 import {
   archiveUndoGraceKeepsTerminals,
@@ -71,7 +69,7 @@ function archiveThreadWithLifecycleEffects(
     });
   }
   if (!archiveUndoGraceKeepsTurnRunning(archivedThread, now)) {
-    requestThreadStopForCurrentState(deps, archivedThread, args.environment);
+    requestThreadStopForCurrentState(deps, archivedThread);
     if (
       args.environment === null ||
       (archivedThread.status !== "active" &&
@@ -160,11 +158,11 @@ function archiveThreadTrees(
     if (thread.deletedAt !== null) continue;
     if (thread.archivedAt !== null) {
       if (!archiveUndoGraceKeepsTurnRunning(thread, Date.now())) {
-        const environment =
-          thread.environmentId === null ? null : resolveEnvironment(thread);
-        requestThreadStopForCurrentState(deps, thread, environment);
+        requestThreadStopForCurrentState(deps, thread);
         if (
-          environment === null ||
+          (thread.environmentId === null
+            ? null
+            : resolveEnvironment(thread)) === null ||
           (thread.status !== "active" && thread.status !== "stopping")
         ) {
           settleDanglingBackgroundTasksForThread(

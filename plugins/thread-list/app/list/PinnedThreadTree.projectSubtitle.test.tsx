@@ -13,7 +13,7 @@ import type {
   EnvironmentThreadGroup,
   ProjectThreadNode,
 } from "../model/project-thread-groups.js";
-import { SidebarProjectsContext } from "../model/use-sidebar-data.js";
+import { SidebarProjectNamesContext } from "../model/use-sidebar-data.js";
 import { SidebarRenameProvider } from "../rows/SidebarInlineRename.js";
 
 installTestPluginRuntime();
@@ -37,6 +37,10 @@ const PROJECTS = [
 }));
 
 const STATS = { childCount: 0, hiddenThreads: [] };
+
+const PROJECT_NAMES = new Map(
+  PROJECTS.map((project) => [project.id, project.name]),
+);
 
 function pinned(
   id: string,
@@ -68,7 +72,7 @@ function node(
 
 function Slot({ children }: { children: React.ReactNode }) {
   return (
-    <SidebarProjectsContext.Provider value={PROJECTS}>
+    <SidebarProjectNamesContext.Provider value={PROJECT_NAMES}>
       <TooltipProvider>
         <ThreadRowNavigationProvider>
           <ThreadSelectionProvider activeThreadId={null}>
@@ -76,7 +80,7 @@ function Slot({ children }: { children: React.ReactNode }) {
           </ThreadSelectionProvider>
         </ThreadRowNavigationProvider>
       </TooltipProvider>
-    </SidebarProjectsContext.Provider>
+    </SidebarProjectNamesContext.Provider>
   );
 }
 
