@@ -112,6 +112,7 @@ describe("fetchThreadPendingTodos", () => {
       pendingTodos,
       providerCommands: null,
       sessionOptions: null,
+      tlhStatus: null,
     };
   }
 

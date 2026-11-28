@@ -1,4 +1,5 @@
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -81,5 +82,44 @@ describe("resolvePiSessionFilePath", () => {
     });
 
     expect(readFileSync(sessionFile, "utf8")).toBe("current\n");
+  });
+
+  it.each([
+    ["tlh", "~/.the-last-harness/agent"],
+    ["tlh-main", "~/.the-last-harness-main/agent"],
+    ["pi", undefined],
+  ])(
+    "resolves one shared session directory for the %s flavor regardless of its agent directory",
+    (flavor, agentDir) => {
+      vi.stubEnv("PI_CODING_AGENT_DIR", agentDir ?? "");
+      const threadId = `pi_${flavor}`;
+      writeLegacySession(threadId, `${flavor}\n`);
+
+      const sessionFile = resolvePiSessionFilePath({
+        env: process.env,
+        bridgeDataDir,
+        threadId,
+      });
+
+      expect(sessionFile).toBe(
+        join(bridgeDataDir, "sessions", `${threadId}.jsonl`),
+      );
+      expect(readFileSync(sessionFile, "utf8")).toBe(`${flavor}\n`);
+    },
+  );
+
+  it("uses the configured session directory without adopting legacy sessions", () => {
+    writeLegacySession("pi_existing", "legacy\n");
+    const configured = join(root, "configured");
+    vi.stubEnv(PI_BRIDGE_SESSION_DIR_ENV, configured);
+
+    expect(
+      resolvePiSessionFilePath({
+        env: process.env,
+        bridgeDataDir,
+        threadId: "pi_existing",
+      }),
+    ).toBe(join(configured, "pi_existing.jsonl"));
+    expect(existsSync(join(configured, "pi_existing.jsonl"))).toBe(false);
   });
 });

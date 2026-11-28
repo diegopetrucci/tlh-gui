@@ -1836,7 +1836,7 @@ function buildThreadTimelineInternal(
     extensionStates: headState?.extensionStates ?? {},
     providerCommands: headState?.providerCommands ?? null,
     sessionOptions: headState?.sessionOptions ?? null,
-    tlhStatus: null,
+    tlhStatus: headState?.tlhStatus ?? null,
     modelFallback: headState?.modelFallback ?? null,
     contextWindowUsage: headState?.contextWindowUsage ?? undefined,
     timelinePage: {

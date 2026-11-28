@@ -12,6 +12,7 @@ import {
 } from "@bb/db";
 import {
   THREAD_PROVIDER_COMMANDS_STATE_KIND,
+  TLH_STATUS_EXTENSION_KIND,
   THREAD_SESSION_OPTION_SELECTIONS_STATE_KIND,
   THREAD_SESSION_OPTIONS_STATE_KIND,
   type ProviderComposerCommand,
@@ -24,6 +25,7 @@ import {
   extractThreadSessionOptions,
   extractThreadTimelineActivePlanTurn,
   extractThreadTimelineModelFallback,
+  extractThreadTimelineTlhStatus,
   extractThreadTimelinePendingTodos,
   type ThreadEventWithMeta,
 } from "@bb/thread-view";
@@ -81,6 +83,7 @@ function listLatestStateRows(
       THREAD_PROVIDER_COMMANDS_STATE_KIND,
       THREAD_SESSION_OPTIONS_STATE_KIND,
       THREAD_SESSION_OPTION_SELECTIONS_STATE_KIND,
+      TLH_STATUS_EXTENSION_KIND,
     ]),
   ]
     .flatMap((kind) =>
@@ -199,5 +202,6 @@ export function readThreadHeadState(
     pendingTodos: extractThreadTimelinePendingTodos(thread.status, todoEvents),
     providerCommands: extractThreadProviderCommands(stateEvents),
     sessionOptions: extractThreadSessionOptions(stateEvents),
+    tlhStatus: extractThreadTimelineTlhStatus(stateEvents),
   };
 }

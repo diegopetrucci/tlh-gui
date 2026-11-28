@@ -244,6 +244,18 @@ describe("ThreadScreen", () => {
     expect(mocks.surfaceProps.at(-1)!.showOngoingIndicator).toBe(false);
   });
 
+  it("forwards TLH status from the timeline to the composer", () => {
+    renderScreen(
+      { kind: "page" },
+      { ...TIMELINE, tlhStatus: { fast: true, usage: "5h 10%" } },
+    );
+
+    expect(mocks.promptAreaProps.at(-1)!.tlhStatus).toEqual({
+      fast: true,
+      usage: "5h 10%",
+    });
+  });
+
   it("quotes a timeline selection into the thread draft and focuses the composer", () => {
     renderScreen({ kind: "page" });
     const focusKeyBefore =

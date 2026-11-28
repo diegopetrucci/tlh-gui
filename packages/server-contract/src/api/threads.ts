@@ -1374,6 +1374,7 @@ export const threadHeadStateResponseSchema = z.object({
   pendingTodos: threadTimelineWindowFieldsShape.pendingTodos,
   providerCommands: threadTimelineWindowFieldsShape.providerCommands,
   sessionOptions: threadTimelineWindowFieldsShape.sessionOptions,
+  tlhStatus: threadTimelineWindowFieldsShape.tlhStatus,
 });
 export type ThreadHeadStateResponse = z.infer<
   typeof threadHeadStateResponseSchema

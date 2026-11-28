@@ -67,6 +67,7 @@ export function makeEmptyHeadStateGetMock() {
     pendingTodos: null,
     providerCommands: null,
     sessionOptions: null,
+    tlhStatus: null,
   }));
 }
 

@@ -213,6 +213,40 @@ it.each([
   },
 );
 
+it("settles a TLH detached-launch command handled without a run and keeps the launched run tracked", async () => {
+  const h = harness();
+  h.requestOk.mockImplementation(async (command) => {
+    if (command.type === "get_state") return { isStreaming: false };
+    h.control.handleChannelMessage({
+      kind: "tlh:effective-activity",
+      activeAsyncJobIds: ["run-1"],
+    });
+    h.event({
+      type: "tool_execution_end",
+      toolCallId: "call-run-1",
+      toolName: "subagent",
+      isError: false,
+      result: {
+        content: [{ type: "text", text: "Async: agent [run-1]" }],
+        details: { asyncId: "run-1", mode: "single", results: [] },
+      },
+    });
+    return { disposition: "handled" };
+  });
+  const handled = h.session.prompt("/launch-detached");
+  await handled.consumed;
+  expect(await handled.settled).toEqual({});
+  expect(h.control.isProcessing).toBe(false);
+  expect(h.control.pendingRunSettlements).toHaveLength(0);
+  expect(h.session.getDetachedRunAssociations()).toEqual([
+    expect.objectContaining({
+      candidate: { asyncId: "run-1", mode: "single" },
+      toolCallId: "call-run-1",
+      eligible: true,
+    }),
+  ]);
+});
+
 it.each([
   ["Pi replies handled before the command's run starts", "reply-first"],
   ["the command's run starts before the handled reply", "run-first"],
