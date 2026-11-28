@@ -2,9 +2,9 @@ import { eq } from "drizzle-orm";
 import {
   getLatestThreadSequence,
   getThread,
-  listEvents,
   listQueuedThreadMessages,
-  setExperiments,
+  getAppSettings,
+  setAppSettings,
   threads,
 } from "@bb/db";
 import { threadScope, turnRequestEventDataSchema, turnScope } from "@bb/domain";
@@ -18,7 +18,7 @@ import {
   createAppUpdateSendHold,
   releaseSendsHeldAcrossRestart,
 } from "../../src/services/system/app-update-send-hold.js";
-import { applyLoggedThreadLifecycleEvent } from "../../src/services/threads/lifecycle-outcome.js";
+import { moveThreadStatus } from "../helpers/thread-status.js";
 import { runQueuedMessageDispatch } from "../../src/services/threads/queued-message-dispatch.js";
 import { acceptThreadSendRequest } from "../../src/services/threads/thread-send-request.js";
 import { retryFailedTurn } from "../../src/services/threads/turn-retry.js";
@@ -39,6 +39,7 @@ import {
   seedTurnStarted,
 } from "../helpers/seed.js";
 import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
+import { listEvents } from "@bb/db/testing";
 
 const HOST_ID = "host-restart";
 const RESUMED_WHILE_WORKING = expect.stringContaining(
@@ -49,7 +50,10 @@ const WORKSPACE_PATH = "/tmp/restart-resume-project";
 afterEach(() => vi.useRealTimers());
 
 function continueAfterRestarts(harness: TestAppHarness, enabled: boolean) {
-  setExperiments(harness.db, { resumeThreadsAfterRestart: enabled });
+  setAppSettings(harness.db, {
+    ...getAppSettings(harness.db),
+    resumeThreadsAfterRestart: enabled,
+  });
 }
 
 function seedHostWithProject(harness: TestAppHarness) {
@@ -230,10 +234,7 @@ function settleBackgroundCommand(
 }
 
 function finishTurn(harness: TestAppHarness, threadId: string) {
-  applyLoggedThreadLifecycleEvent(harness.deps, {
-    event: { type: "run.succeeded" },
-    threadId,
-  });
+  moveThreadStatus(harness.deps, { move: "run.succeeded", threadId });
 }
 
 let instanceCounter = 0;
@@ -335,10 +336,7 @@ async function finishTurnAndDrain(
   harness: TestAppHarness,
   threadId: string,
 ): Promise<void> {
-  applyLoggedThreadLifecycleEvent(harness.deps, {
-    event: { type: "run.succeeded" },
-    threadId,
-  });
+  moveThreadStatus(harness.deps, { move: "run.succeeded", threadId });
   await runQueuedMessageDispatch(harness.deps, {
     kind: "thread-ready",
     threadId,
@@ -373,10 +371,7 @@ function requireRetryPayload(
 async function failWithScheduledRetryBehindAMessage(harness: TestAppHarness) {
   const fixture = seedHostWithProject(harness);
   const { requestId, thread } = seedRunningThread(harness, fixture);
-  applyLoggedThreadLifecycleEvent(harness.deps, {
-    event: { type: "run.failed" },
-    threadId: thread.id,
-  });
+  moveThreadStatus(harness.deps, { move: "run.failed", threadId: thread.id });
   const failed = getThread(harness.db, thread.id);
   if (failed === null) throw new Error("expected a thread");
   await acceptThreadSendRequest(harness.deps, {
@@ -430,6 +425,7 @@ describe("retries going first", () => {
 
   it("leaves retry order and holding as before with the experiment off", async () => {
     await withTestHarness(async (harness) => {
+      continueAfterRestarts(harness, false);
       const thread = await failWithScheduledRetryBehindAMessage(harness);
 
       expect(queue(harness, thread.id).map((row) => row.payload.kind)).toEqual([
@@ -570,8 +566,8 @@ describe("resuming threads after a restart", () => {
       const fixture = seedHostWithProject(harness);
       const running = seedRunningThread(harness, fixture);
       const stopped = seedRunningThread(harness, fixture);
-      applyLoggedThreadLifecycleEvent(harness.deps, {
-        event: { type: "stop.requested" },
+      moveThreadStatus(harness.deps, {
+        move: "stop.requested",
         threadId: stopped.thread.id,
       });
       const asking = seedRunningThread(harness, fixture);
@@ -780,6 +776,45 @@ describe("resuming threads after a restart", () => {
     });
   });
 
+  it("resumes an active parent once without relaunching or naming its live TLH detached run", async () => {
+    await withTestHarness(async (harness) => {
+      const fixture = seedHostWithProject(harness);
+      const running = seedRunningThread(harness, fixture);
+      seedNextEvent(harness, fixture, {
+        providerThreadId: running.providerThreadId,
+        threadId: running.thread.id,
+        turnId: running.turnId,
+        type: "item/started",
+        data: {
+          item: {
+            type: "backgroundTask",
+            id: "run-live",
+            familyId: "pi:detached:run-live",
+            taskType: "local_subagent",
+            description: "TLH detached subagent run",
+            status: "pending",
+            taskStatus: "running",
+            skipTranscript: false,
+            foreground: false,
+          },
+        },
+      });
+
+      await restartDaemon(harness, fixture);
+      await sweepPastResume(harness);
+
+      const texts = requestTexts(harness, running.thread.id);
+      expect(texts).toHaveLength(2);
+      expect(texts[1]).toEqual(RESUMED_WHILE_WORKING);
+      expect(texts[1]).not.toContain("TLH detached");
+      expect(texts[1]).not.toContain("background work");
+      expect(queue(harness, running.thread.id)).toEqual([]);
+
+      await sweepPastResume(harness);
+      expect(requestTexts(harness, running.thread.id)).toHaveLength(2);
+    });
+  });
+
   it("leaves an idle thread alone when its background command was stopped by the agent or the user", async () => {
     await withTestHarness(async (harness) => {
       continueAfterRestarts(harness, true);
@@ -841,6 +876,7 @@ describe("resuming threads after a restart", () => {
 
   it("leaves an idle thread whose background command the restart stopped alone while the experiment is off", async () => {
     await withTestHarness(async (harness) => {
+      continueAfterRestarts(harness, false);
       const fixture = seedHostWithProject(harness);
       const waiting = seedRunningThread(harness, fixture);
       seedBackgroundCommand(harness, fixture, waiting, {
@@ -924,6 +960,7 @@ describe("resuming threads after a restart", () => {
 
   it("leaves cut threads in error while the experiment is off", async () => {
     await withTestHarness(async (harness) => {
+      continueAfterRestarts(harness, false);
       const fixture = seedHostWithProject(harness);
       const first = seedRunningThread(harness, fixture);
 
@@ -1023,14 +1060,10 @@ describe("resuming threads after a restart", () => {
 });
 
 describe("holding sends while bb restarts to update", () => {
-  function updateWhenIdle(harness: TestAppHarness, enabled: boolean) {
-    setExperiments(harness.db, { updateWhenIdle: enabled });
-  }
-
   function seedIdleThread(harness: TestAppHarness, fixture: HostFixture) {
     const seeded = seedRunningThread(harness, fixture);
-    applyLoggedThreadLifecycleEvent(harness.deps, {
-      event: { type: "run.succeeded" },
+    moveThreadStatus(harness.deps, {
+      move: "run.succeeded",
       threadId: seeded.thread.id,
     });
     return seeded;
@@ -1042,7 +1075,6 @@ describe("holding sends while bb restarts to update", () => {
 
   it("holds a send while the restart is pending and sends it at once when the update is called off", async () => {
     await withTestHarness(async (harness) => {
-      updateWhenIdle(harness, true);
       const fixture = seedHostWithProject(harness);
       const { thread } = seedIdleThread(harness, fixture);
       const sendHold = createAppUpdateSendHold(harness.deps);
@@ -1069,28 +1101,8 @@ describe("holding sends while bb restarts to update", () => {
     });
   });
 
-  it("does not hold sends while the updateWhenIdle experiment is off", async () => {
-    await withTestHarness(async (harness) => {
-      const fixture = seedHostWithProject(harness);
-      const { thread } = seedIdleThread(harness, fixture);
-
-      createAppUpdateSendHold(harness.deps).hold();
-      await sendMessage(harness, {
-        mode: "auto",
-        text: "Not held",
-        threadId: thread.id,
-      });
-
-      expect(requestTexts(harness, thread.id)).toEqual([
-        "Do the thing",
-        "Not held",
-      ]);
-    });
-  });
-
   it("sends held messages after the restart, behind the resume, in order", async () => {
     await withTestHarness(async (harness) => {
-      updateWhenIdle(harness, true);
       continueAfterRestarts(harness, true);
       const fixture = seedHostWithProject(harness);
       const running = seedRunningThread(harness, fixture);

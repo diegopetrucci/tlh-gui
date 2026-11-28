@@ -1,3 +1,5 @@
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type {
   BridgeJsonRpcObject,
@@ -274,6 +276,93 @@ it.each(["complete", "paused"] as const)(
         item: expect.objectContaining({
           familyId: "pi:detached:run-replacement",
           status: "pending",
+        }),
+      }),
+    );
+  },
+  TEST_TIMEOUT_MS,
+);
+
+it(
+  "keeps retired detached run terminal reporting when the rebuild replaces the provider thread ID",
+  async () => {
+    const threadId = "thr_detached_replaced_identity";
+    await harness.startThread(threadId, { options: MINI });
+    const originalProviderThreadId = providerThreadIdFor(threadId);
+    const initial = harness.deltasOf(threadId).length;
+
+    expect(
+      (await turnStart(1, threadId, "/detached-start run-retired", MINI)).error,
+    ).toBeUndefined();
+    await harness.waitForDelta(
+      threadId,
+      (delta) =>
+        delta.kind === "item.open" &&
+        (delta.item as { familyId?: unknown }).familyId ===
+          "pi:detached:run-retired",
+      initial,
+    );
+
+    const beforeScheduledCompletion = harness.deltasOf(threadId).length;
+    const scheduledCompletion = turnStart(
+      2,
+      threadId,
+      "/detached-complete-later run-retired 250 complete",
+      MINI,
+    );
+    await harness.waitForTurnBoundary(threadId, beforeScheduledCompletion);
+
+    writeFileSync(
+      join(harness.sessionDir, `${originalProviderThreadId}.jsonl`),
+      "not a pi session\n",
+    );
+    vi.stubEnv("FAKE_PI_STARTUP_DELAY_MS", "1000");
+    const beforeReplacement = harness.deltasOf(threadId).length;
+    const replacement = turnStart(
+      3,
+      threadId,
+      "/detached-start run-replacement",
+      FULL_MODEL,
+    );
+    await harness.waitFor(
+      () => harness.readProcessLog().spawned.length >= 3,
+      "replacement Pi child to spawn",
+    );
+    const replacementResponse = await replacement;
+    vi.stubEnv("FAKE_PI_STARTUP_DELAY_MS", undefined);
+    expect(replacementResponse.error).toBeUndefined();
+    expect((await scheduledCompletion).error).toBeUndefined();
+
+    expect(providerThreadIdFor(threadId)).not.toBe(originalProviderThreadId);
+    await harness.waitForDelta(
+      threadId,
+      (delta) =>
+        delta.kind === "item.open" &&
+        (delta.item as { familyId?: unknown }).familyId ===
+          "pi:detached:run-replacement",
+      beforeReplacement,
+    );
+    await harness.waitForTurnBoundary(threadId, beforeReplacement);
+
+    const replacementDeltas = harness
+      .deltasOf(threadId)
+      .slice(beforeReplacement);
+    expect(replacementDeltas).toContainEqual(
+      expect.objectContaining({
+        kind: "item.close",
+        item: expect.objectContaining({
+          familyId: "pi:detached:run-retired",
+          status: "completed",
+          taskStatus: "completed",
+        }),
+      }),
+    );
+    expect(replacementDeltas).not.toContainEqual(
+      expect.objectContaining({
+        kind: "item.close",
+        item: expect.objectContaining({
+          familyId: "pi:detached:run-retired",
+          error: "Tracking lost; the TLH run may still be running.",
         }),
       }),
     );

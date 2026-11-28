@@ -3,6 +3,7 @@ import {
   getLatestThreadSequence,
   listOpenBackgroundTaskItemRowsForHost,
   listOpenBackgroundTaskItemRowsForThread,
+  listOpenTlhDetachedBackgroundTaskItemRows,
   type DbNotifier,
   type DbQueryConnection,
   type DbTransaction,
@@ -80,6 +81,17 @@ export function hasKnownActiveTlhDetachedBackgroundTask(
   args: { threadId: string },
 ): boolean {
   return listOpenBackgroundTaskItemRowsForThread(db, args).some((row) => {
+    const item = parseStoredBackgroundTaskItem(row);
+    return (
+      item !== null &&
+      isTlhDetachedBackgroundTaskItem(item) &&
+      (item.taskStatus === "pending" || item.taskStatus === "running")
+    );
+  });
+}
+
+export function hasActiveTlhDetachedWork(db: DbQueryConnection): boolean {
+  return listOpenTlhDetachedBackgroundTaskItemRows(db).some((row) => {
     const item = parseStoredBackgroundTaskItem(row);
     return (
       item !== null &&

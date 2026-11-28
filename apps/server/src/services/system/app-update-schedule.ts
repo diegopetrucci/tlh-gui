@@ -12,6 +12,12 @@ import type {
   RunningThreadsPolicy,
 } from "./app-update.js";
 
+const DETACHED_WORK_EVENT_TYPES: ReadonlySet<string> = new Set([
+  "item/started",
+  "item/backgroundTask/progress",
+  "item/backgroundTask/completed",
+]);
+
 const IDLE_SETTLE_MS = 5_000;
 
 export const AUTO_UPDATE_IDLE_MS = 15 * 60_000;
@@ -93,8 +99,8 @@ export function createScheduledAppUpdateService(args: {
   autoIdleMs?: number;
   autoUpdate: AutoAppUpdateStore;
   countRunningThreads: () => number;
+  hasActiveDetachedWork: () => boolean;
   inner: AppUpdateService;
-  isEnabled: () => boolean;
   logger: ServerLogger;
   notifyChanged: () => void;
   now?: () => Date;
@@ -112,7 +118,6 @@ export function createScheduledAppUpdateService(args: {
   let startInFlight = false;
   let settleTimer: ReturnType<typeof setTimeout> | null = null;
   let notifiedRunningThreadCount: number | null = null;
-  let enabled = args.isEnabled();
   let threadChangePending = false;
   let queue: Promise<unknown> = Promise.resolve();
   let idleSince: number | null = Date.now();
@@ -126,8 +131,9 @@ export function createScheduledAppUpdateService(args: {
       : Math.max(0, idleSince + requiredIdleMs(schedule) - Date.now());
 
   const observeRunningThreads = (runningThreadCount: number): void => {
-    if (runningThreadCount > 0) idleSince = null;
-    else idleSince ??= Date.now();
+    if (runningThreadCount > 0 || args.hasActiveDetachedWork()) {
+      idleSince = null;
+    } else idleSince ??= Date.now();
   };
 
   const serialize = <T>(operation: () => Promise<T>): Promise<T> => {
@@ -176,7 +182,9 @@ export function createScheduledAppUpdateService(args: {
     kind: "wait",
     shouldDefer: (runningThreadCount) => {
       if (starting !== schedule) return true;
-      if (runningThreadCount === 0) return false;
+      if (runningThreadCount === 0 && !args.hasActiveDetachedWork()) {
+        return false;
+      }
       if (!startInFlight) {
         args.logger.info(
           { runningThreadCount },
@@ -215,11 +223,7 @@ export function createScheduledAppUpdateService(args: {
       if (schedule === null) return;
       const runningThreadCount = args.countRunningThreads();
       observeRunningThreads(runningThreadCount);
-      if (runningThreadCount > 0) return;
-      if (!enabled) {
-        dropWhenDisabled();
-        return;
-      }
+      if (runningThreadCount > 0 || args.hasActiveDetachedWork()) return;
       if (remainingIdleMs(schedule) > 0) {
         checkIdle(0);
         return;
@@ -244,24 +248,19 @@ export function createScheduledAppUpdateService(args: {
 
   function checkIdle(runningThreadCount: number): void {
     observeRunningThreads(runningThreadCount);
-    if (waiting === null || runningThreadCount > 0) {
+    if (
+      waiting === null ||
+      runningThreadCount > 0 ||
+      args.hasActiveDetachedWork()
+    ) {
       clearSettleTimer();
       return;
     }
     settleTimer ??= setTimeout(startWhenSettled, remainingIdleMs(waiting));
   }
 
-  function dropWhenDisabled(): void {
-    if (!forget()) return;
-    args.logger.info(
-      "Dropped the scheduled bb update because the updateWhenIdle experiment is off",
-    );
-    args.notifyChanged();
-  }
-
   const handleThreadChanges = (): void => {
     threadChangePending = false;
-    if (!enabled) return;
     const runningThreadCount = args.countRunningThreads();
     if (runningThreadCount !== notifiedRunningThreadCount) {
       notifiedRunningThreadCount = runningThreadCount;
@@ -319,12 +318,7 @@ export function createScheduledAppUpdateService(args: {
 
   const checkForUpdate = (): Promise<void> =>
     serialize(async () => {
-      if (
-        !enabled ||
-        !args.autoUpdate.get() ||
-        waiting !== null ||
-        starting !== null
-      ) {
+      if (!args.autoUpdate.get() || waiting !== null || starting !== null) {
         return;
       }
       const status = withSchedule(
@@ -368,25 +362,25 @@ export function createScheduledAppUpdateService(args: {
 
   const unsubscribe = args.onChangedMessage((message) => {
     if (message.entity === "system") {
-      if (message.changes.includes("config-changed")) {
-        const wasEnabled = enabled;
-        enabled = args.isEnabled();
-        if (!enabled) dropWhenDisabled();
-        else if (!wasEnabled) idleSince = Date.now();
-      }
       return;
     }
-    if (
-      !enabled ||
-      threadChangePending ||
-      message.entity !== "thread" ||
-      !message.changes.some(
+    if (threadChangePending || message.entity !== "thread") {
+      return;
+    }
+    const relevant =
+      message.changes.some(
         (change) =>
           change === "status-changed" ||
           change === "thread-deleted" ||
           change === "archived-changed",
-      )
-    ) {
+      ) ||
+      (message.changes.includes("events-appended") &&
+        (message.metadata?.backgroundActivityChanged === true ||
+          (message.metadata?.eventTypes?.some((eventType) =>
+            DETACHED_WORK_EVENT_TYPES.has(eventType),
+          ) ??
+            false)));
+    if (!relevant) {
       return;
     }
     threadChangePending = true;

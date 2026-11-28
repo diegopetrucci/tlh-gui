@@ -6,6 +6,7 @@ import {
   earlyAdopterExperiments,
 } from "@bb/domain";
 import {
+  getAppSettings,
   getExperiments,
   setAppSettings,
   setExperiments,
@@ -65,12 +66,12 @@ describe("experiments", () => {
     const db = createMigratedConnection();
 
     try {
-      setExperiments(db, { timelinePush: false, serverMove: true });
+      setExperiments(db, { compactExpiredCache: false, serverMove: true });
       setAppSettings(db, { ...defaultAppSettings, earlyAdopter: true });
 
       expect(getExperiments(db)).toEqual({
         ...earlyAdopterExperiments,
-        timelinePush: false,
+        compactExpiredCache: false,
         serverMove: true,
       });
 
@@ -79,6 +80,30 @@ describe("experiments", () => {
 
       setAppSettings(db, { ...defaultAppSettings, earlyAdopter: false });
       expect(getExperiments(db)).toEqual(defaultExperiments);
+    } finally {
+      db.$client.close();
+    }
+  });
+});
+
+describe("resumeThreadsAfterRestart", () => {
+  it("defaults on when nothing is stored and keeps an explicit off", () => {
+    const db = createMigratedConnection();
+
+    try {
+      expect(getAppSettings(db).resumeThreadsAfterRestart).toBe(true);
+
+      setAppSettings(db, {
+        ...getAppSettings(db),
+        resumeThreadsAfterRestart: false,
+      });
+      expect(getAppSettings(db).resumeThreadsAfterRestart).toBe(false);
+
+      setAppSettings(db, {
+        ...getAppSettings(db),
+        showKeyboardHints: false,
+      });
+      expect(getAppSettings(db).resumeThreadsAfterRestart).toBe(false);
     } finally {
       db.$client.close();
     }

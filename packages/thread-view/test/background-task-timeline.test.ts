@@ -37,6 +37,7 @@ function buildTimeline(
     options: {
       completedTurnDisplay: "collapse",
       includeNestedRows: options.includeNestedRows ?? true,
+      omitSettledDelegationChildRows: false,
       includeDiagnosticOperations: false,
       summarizeShellCommands: true,
       isLatestPage: true,
