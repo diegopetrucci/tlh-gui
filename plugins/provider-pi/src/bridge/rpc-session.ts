@@ -363,7 +363,7 @@ export class PiRpcSession {
 
   reconcileDetachedRunTracking(): void {
     if (this.closed) return;
-    this.deliverInOrder(() => {
+    void this.deliverInOrder(() => {
       if (!this.closed) {
         this.notifyDetachedRunUpdate(this.getDetachedRunAssociations(), false);
       }
@@ -1007,7 +1007,7 @@ export class PiRpcSession {
   private queueDetachedRunUpdate(
     associations: readonly DetachedRunAssociation[],
   ): void {
-    this.deliverInOrder(() => {
+    void this.deliverInOrder(() => {
       if (!this.closed) this.notifyDetachedRunUpdate(associations, false);
     });
   }
