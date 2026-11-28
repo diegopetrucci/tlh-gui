@@ -2,6 +2,12 @@
 
 ## Unreleased (tlh-gui)
 
+### Upstream desktop-v0.50.1 intake
+
+- Updates now catch up to upstream desktop-v0.50.1. Rolling out needs a coordinated host daemon upgrade (protocol 264 to 268) and new database migrations (0153-0158), so back up the database first.
+- Interrupted threads now resume after a restart by default. To turn it off, run `bb settings general resumeThreadsAfterRestart false`. An explicit off setting you already saved is kept.
+- Automatic updates (opt-in, off by default) now wait while a TLH detached background run is active, instead of updating mid-run. Manual updates are unchanged.
+
 ### Thread row actions
 
 - Thread rows now show pin next to archive by default. Saved `rowActions` preferences are unchanged. To restore the old default, run `bb thread-list prefs set rowActions '["bb--core/archive"]'`.

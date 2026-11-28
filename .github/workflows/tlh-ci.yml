@@ -63,10 +63,16 @@ jobs:
         run: bash .github/actions/setup-workspace/install-dependencies.sh
 
       - name: Build, typecheck, and lint
-        run: pnpm exec turbo run build typecheck lint --cache-dir="${TURBO_CACHE_DIR:-.turbo/cache}" --output-logs=new-only --summarize --concurrency=4
+        run: pnpm exec turbo run build typecheck lint lint:type-aware --cache-dir="${TURBO_CACHE_DIR:-.turbo/cache}" --output-logs=new-only --summarize --concurrency=4
 
       - name: Check app bundle budgets
         run: node apps/app/scripts/check-bundle-budget.mjs
+
+      - name: Check tests observe processes by handle
+        run: node scripts/check-test-process-identity.mjs
+
+      - name: Check branch ref owner
+        run: node scripts/check-branch-ref-owner.mjs
 
       - name: Check provider-literal ratchet
         run: |
@@ -197,6 +203,7 @@ jobs:
       - name: Test
         env:
           BB_CI_TEST_SHARD: ${{ matrix.vitestShard }}
+          BB_TEST_DURATIONS_DIR: ${{ github.workspace }}/.test-durations
           VITEST_MAX_WORKERS: "2"
         run: ${{ matrix.shard == 'packages-build' && 'xvfb-run -a' || '' }} pnpm exec turbo run test ${{ matrix.filter }} --cache-dir="${TURBO_CACHE_DIR:-.turbo/cache}" --output-logs=new-only --summarize --concurrency=4
 
@@ -211,7 +218,9 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: test-timings-${{ matrix.shard }}-${{ github.run_attempt }}
-          path: .turbo/runs/*.json
+          path: |
+            .turbo/runs/*.json
+            .test-durations/*.jsonl
           include-hidden-files: true
           retention-days: 7
           if-no-files-found: ignore

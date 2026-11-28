@@ -1905,7 +1905,10 @@ describe("createAgentRuntime process lifecycle", () => {
       throw new Error("The scripted bridge logged no spawn");
     }
 
-    process.kill(bridgePid, "SIGKILL");
+    const bridge = tracker.running().find((child) => child.pid === bridgePid);
+    if (bridge === undefined)
+      throw new Error("The scripted bridge is not running");
+    bridge.kill("SIGKILL");
     await waitForRuntimeState({
       label: "the dead bridge's background work cleared",
       predicate: () => !runtime.hasOpenBackgroundWork(),
