@@ -50,6 +50,7 @@ import { SkillTreeRegistry } from "../../../apps/server/src/services/skills/inje
 import { PluginHostArtifactRegistry } from "../../../apps/server/src/services/plugins/plugin-host-artifact-registry.js";
 import { createAppUpdateService } from "../../../apps/server/src/services/system/app-update.js";
 import { createScheduledAppUpdateService } from "../../../apps/server/src/services/system/app-update-schedule.js";
+import { hasActiveTlhDetachedWork } from "../../../apps/server/src/services/threads/background-task-reconciliation.js";
 import { createAppUpdateSendHold } from "../../../apps/server/src/services/system/app-update-send-hold.js";
 import { createCliCommandService } from "../../../apps/server/src/services/system/cli-command.js";
 import { createAppVersionService } from "../../../apps/server/src/services/system/app-version.js";
@@ -287,6 +288,7 @@ async function startIntegrationServer(
   const appUpdate = createScheduledAppUpdateService({
     autoCheckMs: null,
     countRunningThreads,
+    hasActiveDetachedWork: () => hasActiveTlhDetachedWork(db),
     inner: createAppUpdateService({
       currentCommit: null,
       appSurface: "web",
