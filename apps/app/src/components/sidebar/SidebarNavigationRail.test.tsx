@@ -788,7 +788,9 @@ describe("Rail", () => {
         hideFromNavigation: true,
       },
     ]);
-    renderRail(THREAD_PATH);
+    renderRail(THREAD_PATH, {
+      visibleKeys: ["__bb__/new-thread", "__bb__/extensions"],
+    });
     expect(railLabels()).not.toContain("New chat here");
 
     act(() => {
