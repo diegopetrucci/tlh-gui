@@ -435,135 +435,104 @@ function formatInlineCode(text: string): string {
   return `${fence}${padded}${fence}`;
 }
 
-function formatPiSubagentElapsed(durationMs: number): string {
-  const totalSeconds = Math.floor(durationMs / 1000);
-  if (totalSeconds < 60) return `${totalSeconds}s`;
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return seconds === 0 ? `${minutes}m` : `${minutes}m ${seconds}s`;
+type PiSubagentProgressEntry = z.infer<typeof piSubagentProgressEntrySchema>;
+
+interface PiSubagentRowEntry {
+  agent: string;
+  task?: string | undefined;
+  status: PiSubagentProgressEntry["status"];
+  currentTool?: string | undefined;
+  toolCount?: number | undefined;
+  error?: string | undefined;
 }
 
-function formatPiSubagentProgress(partialResult: unknown): string | undefined {
-  const parsed = piSubagentPartialResultSchema.safeParse(partialResult);
-  if (!parsed.success) {
-    return undefined;
-  }
-  return parsed.data.details.progress
-    .map((child) => {
-      const agent = escapeMarkdownText(collapseWhitespace(child.agent));
-      const currentTool =
-        child.currentTool === undefined
-          ? ""
-          : collapseWhitespace(child.currentTool);
-      const rawTaskLine = firstNonEmptyLine(child.task);
-      const taskLine =
-        rawTaskLine === undefined
-          ? undefined
-          : escapeMarkdownText(
-              truncateText(rawTaskLine, PI_SUBAGENT_TASK_MAX_CHARS),
-            );
-      let status: string;
-      switch (child.status) {
-        case "running":
-          status =
-            currentTool.length === 0
-              ? "running"
-              : `running ${formatInlineCode(currentTool)}`;
-          break;
-        case "completed":
-          status = "done";
-          break;
-        case "failed": {
-          const errorLine = firstNonEmptyLine(child.error);
-          status =
-            errorLine === undefined
-              ? "failed"
-              : `failed: ${escapeMarkdownText(errorLine)}`;
-          break;
-        }
-        case "pending":
-          status = "pending";
-          break;
-      }
-      const parts = [
-        `**${agent}**${taskLine === undefined ? "" : ` — ${taskLine}`}`,
-        status,
-      ];
-      if (child.toolCount !== undefined && child.toolCount > 0) {
-        parts.push(`${child.toolCount} ${child.toolCount === 1 ? "tool" : "tools"}`);
-      }
-      if (child.durationMs !== undefined && child.durationMs > 0) {
-        parts.push(formatPiSubagentElapsed(child.durationMs));
-      }
-      return `- ${parts.join(" · ")}`;
-    })
-    .join("\n");
-}
-
-function classifyPiSubagent(
-  toolCallId: string,
-  args: unknown,
-): PiClassifiedTool | null {
-  const parsed = piSubagentArgsSchema.safeParse(args);
-  if (!parsed.success) {
-    return null;
-  }
-  const { action, agent, task, tasks, id, message, model } = parsed.data;
-  let title: string | undefined;
-  let detailParts: string[] = [];
-  let label = { pending: "Running subagent", completed: "Subagent finished" };
-  const isAsync = parsed.data.async === true;
-  if (isAsync) {
-    label = { pending: "Launching subagent", completed: "Launched subagent" };
-  }
-  if (action === "resume") {
-    if (id === undefined) {
-      return null;
+function formatPiSubagentBullet(child: PiSubagentRowEntry): string {
+  const agent = escapeMarkdownText(collapseWhitespace(child.agent));
+  const currentTool =
+    child.currentTool === undefined
+      ? ""
+      : collapseWhitespace(child.currentTool);
+  const rawTaskLine = firstNonEmptyLine(child.task);
+  const taskLine =
+    rawTaskLine === undefined
+      ? undefined
+      : escapeMarkdownText(
+          truncateText(rawTaskLine, PI_SUBAGENT_TASK_MAX_CHARS),
+        );
+  let status: string;
+  switch (child.status) {
+    case "running":
+      status =
+        currentTool.length === 0
+          ? "running"
+          : `running ${formatInlineCode(currentTool)}`;
+      break;
+    case "completed":
+      status = "done";
+      break;
+    case "failed": {
+      const errorLine = firstNonEmptyLine(child.error);
+      status =
+        errorLine === undefined
+          ? "failed"
+          : `failed: ${escapeMarkdownText(errorLine)}`;
+      break;
     }
-    const messageLine = firstNonEmptyLine(message);
-    title =
-      messageLine === undefined
-        ? `Resume ${id}`
-        : `Resume ${id}: ${messageLine}`;
-  } else if (action !== undefined) {
-    return null;
-  } else if (tasks !== undefined) {
-    title = formatPiSubagentParallelTitle(tasks.map((entry) => entry.agent));
-    const noun = tasks.length === 1 ? "subagent" : "subagents";
-    label = isAsync
-      ? {
-          pending: `Launching ${tasks.length} ${noun}`,
-          completed: `Launched ${tasks.length} ${noun}`,
-        }
-      : {
-          pending: `Running ${tasks.length} ${noun}`,
-          completed: `Ran ${tasks.length} ${noun}`,
-        };
-  } else if (agent !== undefined) {
-    title = firstNonEmptyLine(task) ?? agent;
-    label = isAsync
-      ? { pending: `Launching ${agent}`, completed: `Launched ${agent}` }
-      : { pending: `Running ${agent}`, completed: `Ran ${agent}` };
-    detailParts = [`${agent} agent`];
-  } else {
-    return null;
+    case "pending":
+      status = "pending";
+      break;
   }
-  const modelDetail = toOptionalString(model);
-  if (modelDetail !== undefined) {
-    detailParts.push(`model ${modelDetail}`);
+  const parts = [
+    `**${agent}**${taskLine === undefined ? "" : ` — ${taskLine}`}`,
+    status,
+  ];
+  if (child.toolCount !== undefined && child.toolCount > 0) {
+    parts.push(
+      `${child.toolCount} ${child.toolCount === 1 ? "tool" : "tools"}`,
+    );
   }
+  return `- ${parts.join(" · ")}`;
+}
+
+function formatPiSubagentBullets(children: PiSubagentRowEntry[]): string {
+  return children.map(formatPiSubagentBullet).join("\n");
+}
+
+function parsePiSubagentProgress(
+  partialResult: unknown,
+): PiSubagentProgressEntry[] | undefined {
+  const parsed = piSubagentPartialResultSchema.safeParse(partialResult);
+  return parsed.success ? parsed.data.details.progress : undefined;
+}
+
+interface PiSubagentResumeInfo {
+  messageLine: string | undefined;
+  rebuild: (agent: string) => PiClassifiedTool;
+}
+
+interface PiClassifiedSubagent extends PiClassifiedTool {
+  seedProgress?: string;
+  resume?: PiSubagentResumeInfo;
+}
+
+function buildPiSubagentRow(
+  toolCallId: string,
+  who: string,
+  label: { pending: string; completed: string },
+  detailParts: string[],
+): PiClassifiedTool {
   const base: DeltaPresentation = withTitle(
     {
       label,
       icon: { glyph: "UserRound" },
     },
-    presentationTitle(title),
+    presentationTitle(who),
   );
   return {
     shape: {
       type: "delegation",
       childRef: toolCallId,
-      label: title,
+      label: presentationTitle(who) ?? who,
       background: false,
     },
     presentation:
@@ -571,6 +540,90 @@ function classifyPiSubagent(
         ? base
         : { ...base, detail: presentationDetail(detailParts.join(" · ")) },
   };
+}
+
+function classifyPiSubagent(
+  toolCallId: string,
+  args: unknown,
+): PiClassifiedSubagent | null {
+  const parsed = piSubagentArgsSchema.safeParse(args);
+  if (!parsed.success) {
+    return null;
+  }
+  const { action, agent, task, tasks, id, message, model } = parsed.data;
+  const isAsync = parsed.data.async === true;
+  const modelDetail = toOptionalString(model);
+  const modelParts = modelDetail === undefined ? [] : [`model ${modelDetail}`];
+  if (action === "resume") {
+    if (id === undefined) {
+      return null;
+    }
+    const label = { pending: "Resuming", completed: "Resumed" };
+    const rebuild = (who: string) =>
+      buildPiSubagentRow(toolCallId, who, label, modelParts);
+    return {
+      ...rebuild("subagent"),
+      resume: { messageLine: firstNonEmptyLine(message), rebuild },
+    };
+  }
+  if (action !== undefined) {
+    return null;
+  }
+  const label = isAsync
+    ? { pending: "Launching", completed: "Launched" }
+    : { pending: "Running", completed: "Ran" };
+  if (tasks !== undefined) {
+    const row = buildPiSubagentRow(
+      toolCallId,
+      formatPiSubagentParallelTitle(tasks.map((entry) => entry.agent)),
+      label,
+      modelParts,
+    );
+    return isAsync
+      ? row
+      : {
+          ...row,
+          seedProgress: formatPiSubagentBullets(
+            tasks.map((entry) => ({ ...entry, status: "pending" as const })),
+          ),
+        };
+  }
+  if (agent !== undefined) {
+    const row = buildPiSubagentRow(toolCallId, agent, label, [
+      `${agent} agent`,
+      ...modelParts,
+    ]);
+    return isAsync
+      ? row
+      : {
+          ...row,
+          seedProgress: formatPiSubagentBullets([
+            { agent, task, status: "pending" },
+          ]),
+        };
+  }
+  return null;
+}
+
+function formatPiSubagentUpdate(
+  started: StartedPiTool | undefined,
+  partialResult: unknown,
+): string | undefined {
+  const progress = parsePiSubagentProgress(partialResult);
+  if (progress === undefined) {
+    return undefined;
+  }
+  const resume = started?.subagentResume;
+  if (resume === undefined) {
+    return formatPiSubagentBullets(progress);
+  }
+  const first = progress[0];
+  if (resume.learnedAgent === undefined && first !== undefined) {
+    resume.learnedAgent = first.agent;
+  }
+  return formatPiSubagentBullets(
+    progress.map((child) => ({ ...child, task: resume.messageLine })),
+  );
 }
 
 function classifyPiToolUse(
@@ -767,6 +820,7 @@ const PI_DETACHED_TRACKING_LOST_MESSAGE =
 interface StartedPiTool {
   shape: DeltaItemShape;
   presentation?: DeltaPresentation;
+  subagentResume?: PiSubagentResumeInfo & { learnedAgent?: string };
   deferredImageReadPath: string | null;
 }
 
@@ -1772,22 +1826,37 @@ export function createPiDeltaTranslator(
             shape,
             deferredImageReadPath,
             ...(presentation === undefined ? {} : { presentation }),
+            ...(subagent?.resume === undefined
+              ? {}
+              : { subagentResume: { ...subagent.resume } }),
           },
         );
         if (deferredImageReadPath !== null) {
           return [];
         }
+        const key = {
+          providerItemId: piEvent.data.toolCallId,
+          ...parentRefField,
+        };
+        const noTurnFallback = noTurnFallbackFor(piEvent.data, context);
         return [
           {
             kind: "item.open",
-            key: {
-              providerItemId: piEvent.data.toolCallId,
-              ...parentRefField,
-            },
+            key,
             item: shape,
             ...(presentation === undefined ? {} : { presentation }),
-            noTurnFallback: noTurnFallbackFor(piEvent.data, context),
+            noTurnFallback,
           },
+          ...(subagent?.seedProgress === undefined
+            ? []
+            : [
+                {
+                  kind: "item.progress" as const,
+                  key,
+                  message: subagent.seedProgress,
+                  flush: true,
+                },
+              ]),
         ];
       }
 
@@ -1813,12 +1882,26 @@ export function createPiDeltaTranslator(
             ? { type: "imageView", path: deferredImageReadPath }
             : (started?.shape ??
               classifyPiToolResultFallback(piEvent.data.toolName));
+        const resumed =
+          started?.subagentResume?.learnedAgent === undefined
+            ? undefined
+            : started.subagentResume.rebuild(
+                started.subagentResume.learnedAgent,
+              );
+        const delegationShape: DeltaItemShape =
+          resumed !== undefined && terminalShape.type === "delegation"
+            ? resumed.shape
+            : terminalShape;
+        const closingPresentation =
+          resumed !== undefined && terminalShape.type === "delegation"
+            ? resumed.presentation
+            : started?.presentation;
         const closingShape: DeltaItemShape =
-          terminalShape.type === "delegation" &&
+          delegationShape.type === "delegation" &&
           resultText !== undefined &&
           resultText.trim().length > 0
-            ? { ...terminalShape, summary: resultText.trim() }
-            : terminalShape;
+            ? { ...delegationShape, summary: resultText.trim() }
+            : delegationShape;
         const key = {
           providerItemId: piEvent.data.toolCallId,
           ...parentRefField,
@@ -1838,10 +1921,10 @@ export function createPiDeltaTranslator(
             exitCode: piEvent.data.isError ? 1 : 0,
             ...(aggregatedOutput === undefined ? {} : { aggregatedOutput }),
             item: closingShape,
-            ...(started?.presentation === undefined ||
+            ...(closingPresentation === undefined ||
             terminalShape.type !== "delegation"
               ? {}
-              : { presentation: started.presentation }),
+              : { presentation: closingPresentation }),
             noTurnFallback,
           },
         ];
@@ -1886,7 +1969,7 @@ export function createPiDeltaTranslator(
             },
             message:
               (piEvent.data.toolName === "subagent"
-                ? formatPiSubagentProgress(piEvent.data.partialResult)
+                ? formatPiSubagentUpdate(started, piEvent.data.partialResult)
                 : undefined) ?? extractPiToolProgressText(piEvent.data),
             noTurnFallback: noTurnFallbackFor(piEvent.data, context),
           },

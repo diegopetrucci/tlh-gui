@@ -2327,18 +2327,26 @@ describe("pi subagent delegation translation", () => {
     });
     const presentation = {
       label: {
-        pending: "Running code-reviewer",
-        completed: "Ran code-reviewer",
+        pending: "Running",
+        completed: "Ran",
       },
       icon: { glyph: "UserRound" },
-      title: "Review the diff",
+      title: "code-reviewer",
       detail: "code-reviewer agent · model m1",
     };
     expect(open).toMatchObject({
       kind: "item.open",
-      item: { type: "delegation", childRef: "call-1", background: false },
+      item: {
+        type: "delegation",
+        childRef: "call-1",
+        background: false,
+        label: "code-reviewer",
+      },
       presentation,
     });
+    expect(JSON.stringify({ ...open, noTurnFallback: 0 })).not.toContain(
+      "Review the diff",
+    );
     expect(close).toMatchObject({
       kind: "item.close",
       status: "completed",
@@ -2359,7 +2367,7 @@ describe("pi subagent delegation translation", () => {
     expect(open).toMatchObject({
       item: { type: "delegation" },
       presentation: {
-        label: { pending: "Running 3 subagents", completed: "Ran 3 subagents" },
+        label: { pending: "Running", completed: "Ran" },
         title: "a ×2, b",
       },
     });
@@ -2368,11 +2376,12 @@ describe("pi subagent delegation translation", () => {
     });
   });
 
-  it("uses the singular noun for a single parallel entry", () => {
+  it("uses the same labels for a single parallel entry", () => {
     const sync = subagentDeltas({ tasks: [{ agent: "a", task: "x" }] });
     expect(sync.open).toMatchObject({
+      item: { label: "a" },
       presentation: {
-        label: { pending: "Running 1 subagent", completed: "Ran 1 subagent" },
+        label: { pending: "Running", completed: "Ran" },
         title: "a",
       },
     });
@@ -2382,12 +2391,62 @@ describe("pi subagent delegation translation", () => {
     });
     expect(async.open).toMatchObject({
       presentation: {
-        label: {
-          pending: "Launching 1 subagent",
-          completed: "Launched 1 subagent",
-        },
+        label: { pending: "Launching", completed: "Launched" },
       },
     });
+  });
+
+  it("emits the seeded progress right after item/started in the same batch", () => {
+    const harness = createHarness();
+    harness.translate(loadFixture("agent-start.json"));
+    const events = harness.translate(
+      sdkMessage({
+        type: "tool_execution_start",
+        toolCallId: "call-1",
+        toolName: "subagent",
+        args: { agent: "scout", task: "t" },
+      }),
+    );
+    expect(events.map((event) => event.type)).toEqual([
+      "item/started",
+      "item/toolCall/progress",
+    ]);
+    expect(events[1]).toMatchObject({
+      message: expect.stringContaining("**scout**"),
+    });
+  });
+
+  it("yields exactly one fallback event for a no-turn sync subagent start", () => {
+    const harness = createHarness();
+    const events = harness.translate(
+      sdkMessage({
+        type: "tool_execution_start",
+        toolCallId: "call-1",
+        toolName: "subagent",
+        args: { agent: "scout", task: "t" },
+      }),
+    );
+    expect(
+      events.filter((event) => event.type === "provider/unhandled"),
+    ).toHaveLength(1);
+    expect(
+      events.filter((event) => event.type === "item/toolCall/progress"),
+    ).toHaveLength(0);
+  });
+
+  it("keeps the parallel shape label identical to a truncated title", () => {
+    const agent = "a".repeat(200);
+    const { open } = subagentDeltas({
+      tasks: [
+        { agent, task: "x" },
+        { agent: "b", task: "y" },
+      ],
+    });
+    if (open?.kind !== "item.open" || open.item.type !== "delegation") {
+      throw new Error("expected a delegation open");
+    }
+    expect(open.presentation?.title).toBeDefined();
+    expect(open.item.label).toBe(open.presentation?.title);
   });
 
   it("keeps the model detail and async labels for parallel tasks", () => {
@@ -2402,8 +2461,8 @@ describe("pi subagent delegation translation", () => {
     expect(open).toMatchObject({
       presentation: {
         label: {
-          pending: "Launching 2 subagents",
-          completed: "Launched 2 subagents",
+          pending: "Launching",
+          completed: "Launched",
         },
         title: "a, b",
         detail: "model m2",
@@ -2411,29 +2470,146 @@ describe("pi subagent delegation translation", () => {
     });
   });
 
-  it("renders resume with the first message line", () => {
-    const { open } = subagentDeltas({
-      action: "resume",
-      id: "f8a58b07",
-      message: "continue now\nplease",
+  it("renders resume with a generic who and learns the agent on close", () => {
+    const translator = createPiDeltaTranslator({
+      resolveModelContextWindow: builtinCatalogResolver,
     });
+    const [open, ...rest] = translator.translate(
+      sdkMessage({
+        type: "tool_execution_start",
+        toolCallId: "call-r",
+        toolName: "subagent",
+        args: { action: "resume", id: "f8a58b07", message: "continue now" },
+      }),
+    );
+    expect(rest).toEqual([]);
     expect(open).toMatchObject({
-      item: { type: "delegation" },
+      item: { type: "delegation", label: "subagent" },
       presentation: {
-        title: "Resume f8a58b07: continue now",
+        title: "subagent",
+        label: { pending: "Resuming", completed: "Resumed" },
       },
     });
-    expect(open).toMatchObject({
+    expect(JSON.stringify({ ...open, noTurnFallback: 0 })).not.toContain(
+      "f8a58b07",
+    );
+    const progress = translator.translate(
+      sdkMessage({
+        type: "tool_execution_update",
+        toolCallId: "call-r",
+        toolName: "subagent",
+        args: {},
+        partialResult: {
+          details: {
+            progress: [
+              {
+                agent: "developer",
+                task: "You are reviving a previous subagent conversation.",
+                status: "running",
+                toolCount: 2,
+                durationMs: 5000,
+              },
+            ],
+          },
+        },
+      }),
+    );
+    expect(progress[0]).toMatchObject({
+      kind: "item.progress",
+      message: "- **developer** — continue now · running · 2 tools",
+    });
+    const close = translator.translate(
+      sdkMessage({
+        type: "tool_execution_end",
+        toolCallId: "call-r",
+        toolName: "subagent",
+        result: { content: [{ type: "text", text: "done" }] },
+        isError: false,
+      }),
+    );
+    expect(close.at(-1)).toMatchObject({
+      kind: "item.close",
+      item: { type: "delegation", label: "developer", summary: "done" },
       presentation: {
-        label: { pending: "Running subagent", completed: "Subagent finished" },
+        title: "developer",
+        label: { pending: "Resuming", completed: "Resumed" },
       },
     });
-    const bare = subagentDeltas({ action: "resume", id: "f8a58b07" });
-    expect(bare.open).toMatchObject({
-      presentation: {
-        title: "Resume f8a58b07",
-      },
+  });
+
+  it("keeps the generic resume who when no progress arrived", () => {
+    const { close } = subagentDeltas({ action: "resume", id: "f8a58b07" });
+    expect(close).toMatchObject({
+      item: { label: "subagent" },
+      presentation: { title: "subagent" },
     });
+  });
+
+  it("omits the resume task segment without a message", () => {
+    const translator = createPiDeltaTranslator({
+      resolveModelContextWindow: builtinCatalogResolver,
+    });
+    translator.translate(
+      sdkMessage({
+        type: "tool_execution_start",
+        toolCallId: "call-1",
+        toolName: "subagent",
+        args: { action: "resume", id: "x" },
+      }),
+    );
+    const deltas = translator.translate(
+      sdkMessage({
+        type: "tool_execution_update",
+        toolCallId: "call-1",
+        toolName: "subagent",
+        args: {},
+        partialResult: {
+          details: {
+            progress: [{ agent: "a", task: "tpl", status: "pending" }],
+          },
+        },
+      }),
+    );
+    expect(deltas[0]).toMatchObject({ message: "- **a** · pending" });
+  });
+
+  it("seeds pending progress for sync single and parallel starts only", () => {
+    const run = (args: unknown) => {
+      const translator = createPiDeltaTranslator({
+        resolveModelContextWindow: builtinCatalogResolver,
+      });
+      return translator.translate(
+        sdkMessage({
+          type: "tool_execution_start",
+          toolCallId: "call-1",
+          toolName: "subagent",
+          args,
+        }),
+      );
+    };
+    const single = run({ agent: "a", task: "\n do *it*\nmore" });
+    expect(single.map((delta) => delta.kind)).toEqual([
+      "item.open",
+      "item.progress",
+    ]);
+    expect(single[1]).toMatchObject({
+      message: "- **a** — do \\*it\\* · pending",
+    });
+    const parallel = run({
+      tasks: [
+        { agent: "a", task: "x" },
+        { agent: "b", task: "y" },
+      ],
+    });
+    expect(parallel[1]).toMatchObject({
+      kind: "item.progress",
+      message: "- **a** — x · pending\n- **b** — y · pending",
+    });
+    expect(run({ agent: "a", task: "t", async: true })).toHaveLength(1);
+    expect(
+      run({ tasks: [{ agent: "a", task: "t" }], async: true }),
+    ).toHaveLength(1);
+    expect(run({ action: "resume", id: "x" })).toHaveLength(1);
   });
 
   it("uses launch labels for async calls without backgrounding", () => {
@@ -2442,8 +2618,8 @@ describe("pi subagent delegation translation", () => {
       item: { type: "delegation", background: false },
       presentation: {
         label: {
-          pending: "Launching a",
-          completed: "Launched a",
+          pending: "Launching",
+          completed: "Launched",
         },
       },
     });
@@ -2465,7 +2641,7 @@ describe("pi subagent delegation translation", () => {
   it("accepts an agent without a task", () => {
     const { open } = subagentDeltas({ agent: "scout" });
     expect(open).toMatchObject({
-      item: { type: "delegation" },
+      item: { type: "delegation", label: "scout" },
       presentation: { title: "scout", detail: "scout agent" },
     });
   });
@@ -2588,8 +2764,8 @@ describe("pi subagent delegation translation", () => {
       });
       expect(delta).toMatchObject({
         message: [
-          "- **web-scout** — Find docs · running `read` · 3 tools · 13s",
-          `- **librarian** — ${"x".repeat(79)}… · done · 1 tool · 2m 5s`,
+          "- **web-scout** — Find docs · running `read` · 3 tools",
+          `- **librarian** — ${"x".repeat(79)}… · done · 1 tool`,
           "- **a** — t · failed: boom",
           "- **b** · pending",
           "- **c** — t · running",
