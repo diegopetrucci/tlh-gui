@@ -95,6 +95,27 @@ function orderedRows(): string[] {
   );
 }
 
+function pinnedHeader() {
+  return document.querySelector(
+    '[data-sidebar-sticky-tier="label"] [title="Pinned"]',
+  );
+}
+
+function inboxIsAbovePinnedHeader(): boolean {
+  const row = document.querySelector("[data-sidebar-inbox-row]");
+  const header = pinnedHeader();
+  if (!row || !header) return false;
+  return Boolean(
+    row.compareDocumentPosition(header) & Node.DOCUMENT_POSITION_FOLLOWING,
+  );
+}
+
+function pinnedContainsInbox(): boolean {
+  const header = pinnedHeader();
+  const section = header?.closest("[data-sidebar-section], section");
+  return Boolean(section?.querySelector("[data-sidebar-inbox-row]"));
+}
+
 afterEach(() => {
   cleanup();
   resetPreferencesSyncForTest();
@@ -104,7 +125,7 @@ afterEach(() => {
 
 describe("thread-list Inbox row", () => {
   it.each(["chronological", "project", "machine"] as const)(
-    "is first in Pinned in %s mode, above unchanged pinned order",
+    "renders once above the first section in %s mode, pinned order unchanged",
     async (organizationMode) => {
       renderList({
         preferences: { organizationMode },
@@ -112,8 +133,51 @@ describe("thread-list Inbox row", () => {
       });
       await screen.findByLabelText("Inbox, 3 unread");
       expect(orderedRows().slice(0, 3)).toEqual(["inbox", "thr_a", "thr_b"]);
+      expect(
+        document.querySelectorAll("[data-sidebar-inbox-row]"),
+      ).toHaveLength(1);
+      expect(inboxIsAbovePinnedHeader()).toBe(true);
+      expect(pinnedContainsInbox()).toBe(false);
     },
   );
+
+  it("stays above all sections when Pinned is collapsed", async () => {
+    renderList({
+      preferences: { collapsedSections: ["pinned"] },
+      unreadCount: () => ({ count: 3, summariesDegraded: false }),
+    });
+    await screen.findByLabelText("Inbox, 3 unread");
+    expect(orderedRows()[0]).toBe("inbox");
+    expect(pinnedHeader()).not.toBeNull();
+  });
+
+  it.each([
+    ["chronological", "manualSectionOrder", ["threads", "sections", "pinned"]],
+    ["project", "sectionOrder", ["threads", "projects", "pinned"]],
+    ["machine", "machineSectionOrder", ["threads", "machines", "pinned"]],
+  ] as const)(
+    "stays above all sections when Pinned is moved last in %s mode",
+    async (organizationMode, key, order) => {
+      renderList({
+        preferences: { organizationMode, [key]: [...order] },
+        unreadCount: () => ({ count: 3, summariesDegraded: false }),
+      });
+      await screen.findByLabelText("Inbox, 3 unread");
+      expect(inboxIsAbovePinnedHeader()).toBe(true);
+      const rows = orderedRows();
+      expect(rows[0]).toBe("inbox");
+      expect(rows.indexOf("thr_loose")).toBeLessThan(rows.indexOf("thr_a"));
+    },
+  );
+
+  it("leaves Pinned absent when nothing is pinned, with the row present", async () => {
+    renderList({
+      threads: [LOOSE_THREAD],
+      unreadCount: () => ({ count: 1, summariesDegraded: false }),
+    });
+    await screen.findByLabelText("Inbox, 1 unread");
+    expect(pinnedHeader()).toBeNull();
+  });
 
   it("shows the unread count and updates it when the inbox invalidates", async () => {
     let count = 2;
@@ -135,19 +199,6 @@ describe("thread-list Inbox row", () => {
     });
     const row = await screen.findByLabelText("Inbox");
     expect(row.querySelector("[data-sidebar-inbox-count]")).toBeNull();
-  });
-
-  it("shows Pinned with the row even when no thread is pinned", async () => {
-    renderList({
-      threads: [LOOSE_THREAD],
-      unreadCount: () => ({ count: 1, summariesDegraded: false }),
-    });
-    await screen.findByLabelText("Inbox, 1 unread");
-    expect(
-      document.querySelector(
-        '[data-sidebar-sticky-tier="label"] [title="Pinned"]',
-      ),
-    ).not.toBeNull();
   });
 
   it("links to the Inbox page, closes the drawer, and shows the active state", async () => {
