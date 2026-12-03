@@ -1621,8 +1621,7 @@ function ProjectListComponent({
     [pinnedSidebarState.rootNodes],
   );
   const inboxUnreadCount = useInboxUnreadCount();
-  const hasPinnedSection =
-    pinnedSidebarState.rootNodes.length > 0 || inboxUnreadCount !== null;
+  const hasPinnedSection = pinnedSidebarState.rootNodes.length > 0;
   const toggleEnvironmentCollapsed = useCallback<ToggleCollapsedId>(
     (environmentId) => {
       setCollapsedEnvironmentIdList((current) => {
@@ -1645,29 +1644,18 @@ function ProjectListComponent({
     );
 
   const pinnedSectionContent = (
-    <>
-      {inboxUnreadCount === null ? null : (
-        <div className="pb-0.5">
-          <InboxRow
-            count={inboxUnreadCount}
-            active={inboxActive}
-            onNavigate={onProjectSelect}
-          />
-        </div>
-      )}
-      <PinnedThreadTree
-        rootItems={pinnedSidebarState.rootItems}
-        rootNodes={pinnedSidebarState.rootNodes}
-        selectedThreadId={selectedThreadId}
-        collapsedThreadIds={collapsedThreadIds}
-        collapsedEnvironmentIds={collapsedEnvironmentIds}
-        onProjectSelect={onProjectSelect}
-        onToggleThreadCollapsed={toggleThreadCollapsed}
-        onToggleEnvironmentCollapsed={toggleEnvironmentCollapsed}
-        isPinnedReorderPending={isPinnedReorderPending}
-        onReorderPinnedRoot={handleReorderPinnedRoot}
-      />
-    </>
+    <PinnedThreadTree
+      rootItems={pinnedSidebarState.rootItems}
+      rootNodes={pinnedSidebarState.rootNodes}
+      selectedThreadId={selectedThreadId}
+      collapsedThreadIds={collapsedThreadIds}
+      collapsedEnvironmentIds={collapsedEnvironmentIds}
+      onProjectSelect={onProjectSelect}
+      onToggleThreadCollapsed={toggleThreadCollapsed}
+      onToggleEnvironmentCollapsed={toggleEnvironmentCollapsed}
+      isPinnedReorderPending={isPinnedReorderPending}
+      onReorderPinnedRoot={handleReorderPinnedRoot}
+    />
   );
   const pinnedSectionThreads = threads.filter(
     (thread) =>
@@ -1730,6 +1718,15 @@ function ProjectListComponent({
     >
       <ProjectListShell>
         <SidebarDraftPresenceSync />
+        {inboxUnreadCount === null ? null : (
+          <div className="mb-4 max-md:pointer-coarse:mb-8">
+            <InboxRow
+              count={inboxUnreadCount}
+              active={inboxActive}
+              onNavigate={onProjectSelect}
+            />
+          </div>
+        )}
         <ActiveSidebarModeSections
           mode={organizationMode}
           renderMachine={() => (

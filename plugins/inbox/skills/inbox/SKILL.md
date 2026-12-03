@@ -5,7 +5,7 @@ description: "List, clear, or open the BB Inbox of finished, failed, and waiting
 
 # Inbox
 
-The Inbox is a pinned row at the top of the thread list and a page at
+The Inbox is a locked row above the sections of the thread list and a page at
 `/plugins/bb--inbox/inbox`. It collects top-level threads that need you: each
 item shows the thread title, a short summary, and a Done button, and the row
 shows the unread count. The plugin id is `bb--inbox`. It is fork-only (tlh).
@@ -91,7 +91,7 @@ new items.
 
 ## Disable (undo)
 
-`bb plugin disable bb--inbox` stops collection and hides the pinned row; the
+`bb plugin disable bb--inbox` stops collection and hides the Inbox row; the
 Inbox page and `bb inbox` go away. Re-enable with
 `bb plugin enable bb--inbox`. Stored items are kept while disabled, and are
 re-validated when re-enabled. The hidden "Inbox summaries" thread can be
