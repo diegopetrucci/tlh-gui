@@ -10,7 +10,7 @@
 
 ### Inbox
 
-- New bundled Inbox plugin: a locked row at the top of the thread list, and a page, collect finished and failed threads that stay unread for 30 seconds, and questions that are still pending (read or not), with a short summary. They leave when you reply, answer, archive, delete or mark them done. Use `bb inbox list|done|open`, and see the `inbox` skill.
+- New bundled Inbox plugin: a locked row at the top of the thread list, and a page, collect finished and failed threads that are still unread within about 2 seconds of finishing (a thread you were watching is not added), and questions that are still pending (read or not), with a short summary. They leave when you reply, answer, archive, delete or mark them done. Use `bb inbox list|done|open`, and see the `inbox` skill.
 - Summaries come from a hidden Pi thread that runs with full permissions, so text in a summarized thread could act with them. To turn summaries off, run `bb plugin config bb--inbox set summaries false`. To remove the Inbox entirely, run `bb plugin disable bb--inbox`.
 
 ### Thread row actions

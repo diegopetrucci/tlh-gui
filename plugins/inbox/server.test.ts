@@ -22,7 +22,7 @@ type PendingInteraction =
   PluginThreadEventPayloads["interaction.pending"]["interaction"];
 
 const T0 = 1_700_000_000_000;
-const GRACE_MS = 30_000;
+const GRACE_MS = 10_000;
 const PLUGIN_ID = "bb--inbox";
 
 function question(threadId: string, id = `q-${threadId}`): PendingInteraction {
@@ -101,6 +101,7 @@ interface SetupOptions extends InboxPluginOptions {
   contextTokens?: number;
   initialInteractions?: Record<string, PendingInteraction[]>;
   manualRecovery?: boolean;
+  productionGraceDefault?: boolean;
 }
 
 async function setup(options: SetupOptions = {}) {
@@ -170,7 +171,10 @@ async function setup(options: SetupOptions = {}) {
 
   const fake = createFakePluginHost({
     pluginId: PLUGIN_ID,
-    settings: options.settings ?? {},
+    settings: {
+      ...(options.productionGraceDefault ? {} : { graceSeconds: 10 }),
+      ...options.settings,
+    },
     sdk: {
       projects: { get: async () => ({ name: "Acme" }) },
       threads: {
@@ -411,6 +415,30 @@ describe("intake filtering", () => {
     await s.idle(s.seed());
     await s.elapse(5000 + 1);
     expect(await s.list()).toHaveLength(1);
+  });
+
+  it("adds an unread finished thread after only the coalesce window by default", async () => {
+    const s = await setup({
+      productionGraceDefault: true,
+      coalesceMs: 2000,
+    });
+    await s.idle(s.seed());
+    await s.elapse(1999);
+    expect(await s.list()).toEqual([]);
+    await s.elapse(2);
+    expect(await s.list()).toMatchObject([{ threadId: "t1", read: false }]);
+  });
+
+  it("does not add a thread read inside the coalesce window by default", async () => {
+    const s = await setup({
+      productionGraceDefault: true,
+      coalesceMs: 2000,
+    });
+    await s.idle(s.seed());
+    await s.elapse(500);
+    s.seed({ lastReadAt: T0 + 500 });
+    await s.elapse(2000);
+    expect(await s.list()).toEqual([]);
   });
 
   it("marks failed threads with the error as the source text", async () => {
@@ -1000,7 +1028,7 @@ describe("restart", () => {
   it("finishes an intake that was waiting out its grace period when the plugin restarted", async () => {
     const s = await setup();
     await s.idle(s.seed());
-    await s.elapse(10_000);
+    await s.elapse(5000);
 
     const restarted = await s.reload();
     await vi.advanceTimersByTimeAsync(GRACE_MS);
@@ -1447,7 +1475,7 @@ describe("summary cap and circuit breaker", () => {
       await s.idle(s.seed({ id }), `Result ${id}`);
     }
     await s.elapse(GRACE_MS + 1);
-    await s.elapse(10_000);
+    await s.elapse(3000);
 
     expect(s.prompts).toHaveLength(2);
     const items = await s.list();
@@ -1836,9 +1864,9 @@ describe("grace as a minimum", () => {
     const s = await setup({ coalesceMs: 2000 });
     const thread = s.seed();
     await s.idle(thread);
-    await s.elapse(10_000);
+    await s.elapse(3000);
     await s.idle(thread);
-    await s.elapse(GRACE_MS - 10_000 + 1000);
+    await s.elapse(GRACE_MS - 3000 + 1000);
     expect(await s.list()).toEqual([]);
     await s.elapse(1100);
     expect(await s.list()).toHaveLength(1);
@@ -1849,7 +1877,7 @@ describe("grace as a minimum", () => {
     await s.idle(s.seed({ id: "a" }));
     await s.elapse(8000);
     await s.idle(s.seed({ id: "b" }));
-    await s.elapse(27_100);
+    await s.elapse(7100);
     expect((await s.list()).map((item) => item.threadId)).toEqual(["a"]);
     await s.elapse(8000);
     expect((await s.list()).map((item) => item.threadId).sort()).toEqual([

@@ -1368,7 +1368,7 @@ controls. See the `push-notifications` skill for levels, devices, and
 ### Inbox plugin
 
 The bundled Inbox plugin (`bb--inbox`, fork-only) collects finished, failed,
-and waiting top-level threads. `graceSeconds` (default `30`) is how long a
+and waiting top-level threads. `graceSeconds` (default `0`; items appear within about 2 seconds) is how long a
 finished or failed thread stays unread before it is added; a question is
 added if it is still pending after that time, even if read. `summaries` (default `true`) writes
 each summary with a hidden full-permission Pi thread in the personal project;
