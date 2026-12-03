@@ -17,6 +17,7 @@
     "plugins/environment-personal-workspace",
     "plugins/github",
     "plugins/github-star",
+    "plugins/inbox",
     "plugins/inline-vis",
     "plugins/keep-awake",
     "plugins/mcp",

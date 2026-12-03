@@ -8,6 +8,11 @@
 - Interrupted threads now resume after a restart by default. To turn it off, run `bb settings general resumeThreadsAfterRestart false`. An explicit off setting you already saved is kept.
 - Automatic updates (opt-in, off by default) now wait while a TLH detached background run is active, instead of updating mid-run. Manual updates are unchanged.
 
+### Inbox
+
+- New bundled Inbox plugin: a locked row at the top of the thread list, and a page, collect finished and failed threads that stay unread for 30 seconds, and questions that are still pending (read or not), with a short summary. They leave when you reply, answer, archive, delete or mark them done. Use `bb inbox list|done|open`, and see the `inbox` skill.
+- Summaries come from a hidden Pi thread that runs with full permissions, so text in a summarized thread could act with them. To turn summaries off, run `bb plugin config bb--inbox set summaries false`. To remove the Inbox entirely, run `bb plugin disable bb--inbox`.
+
 ### Thread row actions
 
 - Thread rows now show pin next to archive by default. Saved `rowActions` preferences are unchanged. To restore the old default, run `bb thread-list prefs set rowActions '["bb--core/archive"]'`.

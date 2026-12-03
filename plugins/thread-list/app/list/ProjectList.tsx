@@ -91,6 +91,7 @@ import {
   PinnedThreadTree,
   type PinnedThreadTreeProps,
 } from "./PinnedThreadTree.js";
+import { InboxRow, useInboxUnreadCount } from "./InboxRow.js";
 import {
   collapsedEnvironmentIdsAtom,
   collapsedProjectIdsAtom,
@@ -133,6 +134,7 @@ import {
 
 export interface ProjectListProps {
   activeThreadId: string | null;
+  inboxActive: boolean;
   onProjectSelect?: () => void;
 }
 
@@ -1307,6 +1309,7 @@ function toThreadListStatus(
 
 function ProjectListComponent({
   activeThreadId,
+  inboxActive,
   onProjectSelect,
 }: ProjectListProps) {
   const sdk = useSdk();
@@ -1617,7 +1620,9 @@ function ProjectListComponent({
     () => pinnedSidebarState.rootNodes.map((node) => node.thread),
     [pinnedSidebarState.rootNodes],
   );
-  const hasPinnedSection = pinnedSidebarState.rootNodes.length > 0;
+  const inboxUnreadCount = useInboxUnreadCount();
+  const hasPinnedSection =
+    pinnedSidebarState.rootNodes.length > 0 || inboxUnreadCount !== null;
   const toggleEnvironmentCollapsed = useCallback<ToggleCollapsedId>(
     (environmentId) => {
       setCollapsedEnvironmentIdList((current) => {
@@ -1640,18 +1645,29 @@ function ProjectListComponent({
     );
 
   const pinnedSectionContent = (
-    <PinnedThreadTree
-      rootItems={pinnedSidebarState.rootItems}
-      rootNodes={pinnedSidebarState.rootNodes}
-      selectedThreadId={selectedThreadId}
-      collapsedThreadIds={collapsedThreadIds}
-      collapsedEnvironmentIds={collapsedEnvironmentIds}
-      onProjectSelect={onProjectSelect}
-      onToggleThreadCollapsed={toggleThreadCollapsed}
-      onToggleEnvironmentCollapsed={toggleEnvironmentCollapsed}
-      isPinnedReorderPending={isPinnedReorderPending}
-      onReorderPinnedRoot={handleReorderPinnedRoot}
-    />
+    <>
+      {inboxUnreadCount === null ? null : (
+        <div className="pb-0.5">
+          <InboxRow
+            count={inboxUnreadCount}
+            active={inboxActive}
+            onNavigate={onProjectSelect}
+          />
+        </div>
+      )}
+      <PinnedThreadTree
+        rootItems={pinnedSidebarState.rootItems}
+        rootNodes={pinnedSidebarState.rootNodes}
+        selectedThreadId={selectedThreadId}
+        collapsedThreadIds={collapsedThreadIds}
+        collapsedEnvironmentIds={collapsedEnvironmentIds}
+        onProjectSelect={onProjectSelect}
+        onToggleThreadCollapsed={toggleThreadCollapsed}
+        onToggleEnvironmentCollapsed={toggleEnvironmentCollapsed}
+        isPinnedReorderPending={isPinnedReorderPending}
+        onReorderPinnedRoot={handleReorderPinnedRoot}
+      />
+    </>
   );
   const pinnedSectionThreads = threads.filter(
     (thread) =>

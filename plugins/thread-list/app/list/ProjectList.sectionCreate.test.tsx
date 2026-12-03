@@ -54,7 +54,10 @@ function renderCustomSections(pinned = false) {
   store.set(sidebarOrganizationModeAtom, "chronological");
   const rendered = renderSlot(
     { component: Harness },
-    { children: <ProjectList activeThreadId={null} />, store },
+    {
+      children: <ProjectList activeThreadId={null} inboxActive={false} />,
+      store,
+    },
     {
       sidebarThreads: {
         threads: [

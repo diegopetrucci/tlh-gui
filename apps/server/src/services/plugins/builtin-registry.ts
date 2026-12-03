@@ -240,6 +240,11 @@ export const BUILTIN_PLUGINS = [
     pluginId: "bb--github-star",
     defaultEnabled: false,
   },
+  {
+    name: "inbox",
+    pluginId: "bb--inbox",
+    defaultEnabled: true,
+  },
 ].map((plugin): BundledPluginDefinition => ({
   ...plugin,
   autoInstall: true,

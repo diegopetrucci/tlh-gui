@@ -1365,6 +1365,19 @@ per-device permission; the plugin's settings page offers permission and test
 controls. See the `push-notifications` skill for levels, devices, and
 `bb push-notifications test|thread`.
 
+### Inbox plugin
+
+The bundled Inbox plugin (`bb--inbox`, fork-only) collects finished, failed,
+and waiting top-level threads. `graceSeconds` (default `30`) is how long a
+finished or failed thread stays unread before it is added; a question is
+added if it is still pending after that time, even if read. `summaries` (default `true`) writes
+each summary with a hidden full-permission Pi thread in the personal project;
+off shows truncated thread text instead (also in `bb inbox list`). `summarizerModel` (default empty)
+picks the Pi model; empty uses Pi's default. Set them with
+`bb plugin config bb--inbox set <key> <value>`. Disable the plugin with
+`bb plugin disable bb--inbox`. See the `inbox` skill for add/remove rules and
+`bb inbox list|done|open`.
+
 ### Storage & retention
 
 The bundled Storage & retention plugin is disabled by default
@@ -1470,21 +1483,21 @@ every window. Change it from the list header's Organize and Filter menus, a
 row's Customize actions, or `bb thread-list prefs get|set|reset <key>`
 (`set` takes JSON; a bare word is a string). See the `thread-list` skill.
 
-| Key                   | Default                           | Values                                                                                                                                      |
-| --------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `organizationMode`    | `chronological`                   | `project`, `chronological` (Custom), or `machine`                                                                                           |
-| `environmentGrouping` | `auto`                            | `true` collapses sibling threads sharing a worktree into one row, `false` never does, `auto` groups except in `chronological`               |
-| `groupByReadStatus`   | `false`                           | Lists unread threads above the rest; exclusive with environment grouping                                                                    |
-| `chronologicalSort`   | `updated`                         | Sort field for `chronological`                                                                                                              |
-| `sortDirection`       | `default`                         | `default`, `ascending`, or `descending`                                                                                                     |
-| `sectionOrder`        | `["pinned","projects","threads"]` | Top-level order by project; `manualSectionOrder` and `machineSectionOrder` cover the other modes                                            |
-| `hiddenGroups`        | `[]`                              | Groups moved into More: `threads`, `project:<id>`, `section:<id>`, `machine:<hostId>` (`machine:no-machine`); `set` replaces the whole list |
-| `threadLifecycles`    | `["active"]`                      | `["active"]`, `["archived"]`, or both; empty and duplicate values are rejected                                                              |
+| Key                   | Default                                | Values                                                                                                                                      |
+| --------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `organizationMode`    | `chronological`                        | `project`, `chronological` (Custom), or `machine`                                                                                           |
+| `environmentGrouping` | `auto`                                 | `true` collapses sibling threads sharing a worktree into one row, `false` never does, `auto` groups except in `chronological`               |
+| `groupByReadStatus`   | `false`                                | Lists unread threads above the rest; exclusive with environment grouping                                                                    |
+| `chronologicalSort`   | `updated`                              | Sort field for `chronological`                                                                                                              |
+| `sortDirection`       | `default`                              | `default`, `ascending`, or `descending`                                                                                                     |
+| `sectionOrder`        | `["pinned","projects","threads"]`      | Top-level order by project; `manualSectionOrder` and `machineSectionOrder` cover the other modes                                            |
+| `hiddenGroups`        | `[]`                                   | Groups moved into More: `threads`, `project:<id>`, `section:<id>`, `machine:<hostId>` (`machine:no-machine`); `set` replaces the whole list |
+| `threadLifecycles`    | `["active"]`                           | `["active"]`, `["archived"]`, or both; empty and duplicate values are rejected                                                              |
 | `rowActions`          | `["bb--core/pin", "bb--core/archive"]` | Up to three thread action keys in display order; see below                                                                                  |
-| `showProviderIcons`   | `false`                           | Shows the provider icon before each thread title                                                                                            |
-| `showRowMetadata`     | `false`                           | Shows plugins' metadata on a line under each thread title                                                                                   |
-| `showEmptyProjects`   | `true`                            | `false` hides project groups with no visible threads when organized by project                                                              |
-| `collapsed*`          | `[]`                              | Collapsed sections, projects, threads, environments, custom sections, and machines                                                          |
+| `showProviderIcons`   | `false`                                | Shows the provider icon before each thread title                                                                                            |
+| `showRowMetadata`     | `false`                                | Shows plugins' metadata on a line under each thread title                                                                                   |
+| `showEmptyProjects`   | `true`                                 | `false` hides project groups with no visible threads when organized by project                                                              |
+| `collapsed*`          | `[]`                                   | Collapsed sections, projects, threads, environments, custom sections, and machines                                                          |
 
 `rowActions` keys are `bb--core/<id>` (`split`, `newThreadInEnvironment`,
 `copyLink`, `read`, `pin`, `rename`, `archive`, `delete`), `thread-list/move`,
