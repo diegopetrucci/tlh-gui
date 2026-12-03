@@ -641,14 +641,14 @@ export function createInboxPlugin(options: InboxPluginOptions = {}) {
           summariesDegraded: degraded(),
         };
       },
-      markDone(threadId: string) {
+      dismiss(threadId: string) {
         const item = store.item(threadId);
         if (item === null) return { removed: false };
         const removed = store.removeItem(threadId, item.revision, now());
         if (removed) publish();
         return { removed };
       },
-      markAllDone() {
+      dismissAll() {
         const removed = store.removeAllItems(now());
         if (removed.length > 0) publish();
         return { removed: removed.length };
@@ -660,8 +660,8 @@ export function createInboxPlugin(options: InboxPluginOptions = {}) {
       unreadCount() {
         return { count: store.unreadCount(), summariesDegraded: degraded() };
       },
-      markDone: ({ threadId }) => actions.markDone(threadId),
-      markAllDone: () => actions.markAllDone(),
+      dismiss: ({ threadId }) => actions.dismiss(threadId),
+      dismissAll: () => actions.dismissAll(),
     });
 
     bb.cli.register(

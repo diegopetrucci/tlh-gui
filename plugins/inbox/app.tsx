@@ -82,15 +82,15 @@ function InboxRow({
   projectName,
   now,
   onOpen,
-  onDone,
-  donePending,
+  onDismiss,
+  dismissPending,
 }: {
   item: InboxItem;
   projectName: string | null;
   now: number;
   onOpen: (threadId: string) => void;
-  onDone: (threadId: string) => void;
-  donePending: boolean;
+  onDismiss: (threadId: string) => void;
+  dismissPending: boolean;
 }) {
   const kind = KIND_PRESENTATION[item.kind];
   return (
@@ -144,15 +144,17 @@ function InboxRow({
           >
             Open thread
           </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            disabled={donePending}
-            onClick={() => onDone(item.threadId)}
-          >
-            Done
-          </Button>
+          <span title="Remove from Inbox. The thread is not changed.">
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={dismissPending}
+              onClick={() => onDismiss(item.threadId)}
+            >
+              Dismiss
+            </Button>
+          </span>
         </div>
       </div>
     </li>
@@ -168,9 +170,9 @@ function InboxPanel(_props: PluginNavPanelProps) {
     method: "listItems",
     input: null,
   });
-  const markDone = useRpcMutation({
+  const dismiss = useRpcMutation({
     contract: inboxRpcContract,
-    method: "markDone",
+    method: "dismiss",
     optimistic: ({ threadId }, cache) => {
       cache.update("listItems", null, (current) => {
         const removed = current.items.find((it) => it.threadId === threadId);
@@ -185,9 +187,9 @@ function InboxPanel(_props: PluginNavPanelProps) {
       });
     },
   });
-  const markAllDone = useRpcMutation({
+  const dismissAll = useRpcMutation({
     contract: inboxRpcContract,
-    method: "markAllDone",
+    method: "dismissAll",
     optimistic: (_input, cache) => {
       cache.update("listItems", null, (current) => ({
         ...current,
@@ -207,7 +209,7 @@ function InboxPanel(_props: PluginNavPanelProps) {
     (parsedData && !parsedData.success
       ? new Error("The inbox returned an unexpected response.")
       : null);
-  const mutationError = markDone.error ?? markAllDone.error;
+  const mutationError = dismiss.error ?? dismissAll.error;
 
   return (
     <div className="h-full overflow-y-auto">
@@ -226,10 +228,10 @@ function InboxPanel(_props: PluginNavPanelProps) {
               type="button"
               size="sm"
               variant="ghost"
-              disabled={markAllDone.isPending}
-              onClick={() => void markAllDone.mutate(null).catch(() => {})}
+              disabled={dismissAll.isPending}
+              onClick={() => void dismissAll.mutate(null).catch(() => {})}
             >
-              Mark all done
+              Dismiss all
             </Button>
           ) : null}
         </header>
@@ -290,10 +292,10 @@ function InboxPanel(_props: PluginNavPanelProps) {
                 projectName={projectNames.get(item.projectId) ?? null}
                 now={now}
                 onOpen={(threadId) => navigate.toThread(threadId)}
-                onDone={(threadId) =>
-                  void markDone.mutate({ threadId }).catch(() => {})
+                onDismiss={(threadId) =>
+                  void dismiss.mutate({ threadId }).catch(() => {})
                 }
-                donePending={markDone.pendingInputs.some(
+                dismissPending={dismiss.pendingInputs.some(
                   (input) => input.threadId === item.threadId,
                 )}
               />

@@ -7,13 +7,13 @@ description: "List, clear, or open the BB Inbox of finished, failed, and waiting
 
 The Inbox is a locked row above the sections of the thread list and a page at
 `/plugins/bb--inbox/inbox`. It collects top-level threads that need you: each
-item shows the thread title, a short summary, and a Done button, and the row
+item shows the thread title, a short summary, and a Dismiss button, and the row
 shows the unread count. The plugin id is `bb--inbox`. It is fork-only (tlh).
 
 ```sh
 bb inbox list [--json]
-bb inbox done <threadId> [--json]
-bb inbox done --all [--json]
+bb inbox dismiss <threadId> [--json]
+bb inbox dismiss --all [--json]
 bb inbox open [--json]
 bb plugin config bb--inbox set <graceSeconds|summaries|summarizerModel> <value>
 bb plugin disable bb--inbox
@@ -25,9 +25,9 @@ bb plugin disable bb--inbox
   `threadId`, `projectId`, `title`, `kind`, `createdAt`, `read`,
   `summaryState` (`pending`, `ready`, `unavailable`), `summaryText`, and
   `summaryAttempts`.
-- `done <threadId>` removes one item; an id that is not in the Inbox fails
-  with `not_found`. `done --all` removes every item and prints the count. Pass
-  exactly one of the two. Done never touches the thread itself.
+- `dismiss <threadId>` removes one item; an id that is not in the Inbox fails
+  with `not_found`. `dismiss --all` removes every item and prints the count. Pass
+  exactly one of the two. Dismiss never touches the thread itself.
 - `open` prints the Inbox route, or the full URL when the server has
   `BB_APP_URL` set. It cannot open the app; open the printed location in bb.
   `--json` prints `{ route, url, opened: false }`.
@@ -49,7 +49,7 @@ bb plugin disable bb--inbox
 ## What removes an item
 
 - You reply in the thread, answer its question, archive it, or delete it.
-- You press Done, or run `bb inbox done`.
+- You press Dismiss, or run `bb inbox dismiss`.
 - Reading the thread without replying keeps the item; it stays in the Inbox
   marked read (the unread count drops).
 - Items are re-validated on startup, so changes made while bb was stopped are

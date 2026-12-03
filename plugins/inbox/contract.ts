@@ -64,11 +64,11 @@ export const inboxRpcContract = defineRpcContract({
       .strict(),
     tags: () => [INBOX_ITEMS_TAG],
   },
-  markDone: {
+  dismiss: {
     input: z.object({ threadId: z.string().min(1) }).strict(),
     output: z.object({ removed: z.boolean() }).strict(),
   },
-  markAllDone: {
+  dismissAll: {
     input: z.null(),
     output: z.object({ removed: z.number().int().nonnegative() }).strict(),
   },
