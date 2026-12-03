@@ -56,7 +56,7 @@ function backgroundActivityDisplay(
     return {
       icon: "UserRoundPlus",
       label: "Background agent",
-      runningPrefix: "Running background agent:",
+      runningPrefix: "Running:",
     };
   }
   return {
@@ -93,20 +93,29 @@ function backgroundActivityAriaLabel(
     : `${label}: ${row.description}`;
 }
 
+function backgroundAgentsRunningDetail(
+  rows: readonly TimelineWorkflowWorkRow[],
+): string | null {
+  const agents = rows.filter((row) => isBackgroundAgentTaskType(row.taskType));
+  if (agents.length === 0) {
+    return null;
+  }
+  const commandCount = rows.length - agents.length;
+  const names = agents.map((row) => row.description).join(", ");
+  if (commandCount === 0) {
+    return names;
+  }
+  return `${names} + ${commandCount} command${commandCount === 1 ? "" : "s"}`;
+}
+
 function compactBackgroundActivityLabel(
   rows: readonly TimelineWorkflowWorkRow[],
 ): string {
-  const agentCount = rows.filter((row) =>
-    isBackgroundAgentTaskType(row.taskType),
-  ).length;
-  const commandCount = rows.length - agentCount;
-  if (commandCount === 0) {
-    return `Running ${agentCount} background agent${agentCount === 1 ? "" : "s"}`;
+  const agentsDetail = backgroundAgentsRunningDetail(rows);
+  if (agentsDetail !== null) {
+    return `Running: ${agentsDetail}`;
   }
-  if (agentCount === 0) {
-    return `Running ${commandCount} background command${commandCount === 1 ? "" : "s"}`;
-  }
-  return `Running ${rows.length} background activities`;
+  return `Running ${rows.length} background command${rows.length === 1 ? "" : "s"}`;
 }
 
 function BackgroundActivitySummary({
@@ -197,8 +206,11 @@ export function ThreadBackgroundCommandsCard({
   const hasMore = others.length > 0;
   const useCompactSummary = isCompactCard ?? isCompactViewport;
   const canExpand = hasMore || useCompactSummary;
-  const expandedRows = useCompactSummary ? commands : others;
   const compactLabel = compactBackgroundActivityLabel(commands);
+  const agentsDetail = backgroundAgentsRunningDetail(commands);
+  const agentsLabel = agentsDetail === null ? null : `Running: ${agentsDetail}`;
+  const expandedRows =
+    useCompactSummary || agentsLabel !== null ? commands : others;
   const primaryDisplay = backgroundActivityDisplay(primary);
   const groupLabel = backgroundActivityGroupLabel(commands);
 
@@ -219,7 +231,8 @@ export function ThreadBackgroundCommandsCard({
             aria-label={
               useCompactSummary
                 ? compactLabel
-                : backgroundActivityAriaLabel(primary, groupLabel)
+                : (agentsLabel ??
+                  backgroundActivityAriaLabel(primary, groupLabel))
             }
             ref={triggerRef}
             onClick={onTriggerClick}
@@ -245,7 +258,34 @@ export function ThreadBackgroundCommandsCard({
               </>
             ) : (
               <>
-                <BackgroundActivitySummary row={primary} showDuration={false} />
+                {agentsDetail !== null ? (
+                  <span
+                    className="flex min-w-0 flex-1 items-center gap-1 text-left"
+                    title={`Running: ${agentsDetail}`}
+                  >
+                    <span
+                      className={cn(
+                        "shrink-0 whitespace-nowrap",
+                        activityMetaClass("active"),
+                      )}
+                    >
+                      Running:
+                    </span>
+                    <span
+                      className={cn(
+                        "min-w-0 truncate",
+                        activityTextClass("active"),
+                      )}
+                    >
+                      {agentsDetail}
+                    </span>
+                  </span>
+                ) : (
+                  <BackgroundActivitySummary
+                    row={primary}
+                    showDuration={false}
+                  />
+                )}
                 <PromptStackCountSlot count={commands.length} />
               </>
             )}
@@ -256,7 +296,12 @@ export function ThreadBackgroundCommandsCard({
               "active",
               "flex min-h-8 w-full min-w-0 cursor-default items-center gap-1.5 rounded-none px-3 py-1.5 text-xs text-foreground",
             )}
-            aria-label={backgroundActivityAriaLabel(primary)}
+            role="group"
+            aria-label={
+              isBackgroundAgentTaskType(primary.taskType)
+                ? backgroundActivityAriaLabel(primary, "Running")
+                : backgroundActivityAriaLabel(primary)
+            }
           >
             <Icon
               name={primaryDisplay.icon}
