@@ -197,7 +197,16 @@ function InboxPanel(_props: PluginNavPanelProps) {
     },
   });
   const projectNames = new Map(sidebar.projects.map((p) => [p.id, p.name]));
-  const data = query.data;
+  const parsedData =
+    query.data === undefined
+      ? undefined
+      : inboxRpcContract.listItems.output.safeParse(query.data);
+  const data = parsedData?.success ? parsedData.data : undefined;
+  const loadError =
+    query.error ??
+    (parsedData && !parsedData.success
+      ? new Error("The inbox returned an unexpected response.")
+      : null);
   const mutationError = markDone.error ?? markAllDone.error;
 
   return (
@@ -238,10 +247,10 @@ function InboxPanel(_props: PluginNavPanelProps) {
             Could not update the inbox: {mutationError.message}
           </p>
         ) : null}
-        {query.error && !data ? (
+        {loadError && !data ? (
           <div className="flex flex-col items-start gap-2">
             <p role="alert" className="text-sm text-destructive">
-              Could not load the inbox: {query.error.message}
+              Could not load the inbox: {loadError.message}
             </p>
             <Button
               type="button"
@@ -253,7 +262,7 @@ function InboxPanel(_props: PluginNavPanelProps) {
             </Button>
           </div>
         ) : null}
-        {!data && !query.error ? (
+        {!data && !loadError ? (
           <p className="text-sm text-muted-foreground">Loading…</p>
         ) : null}
         {data && data.items.length === 0 ? (

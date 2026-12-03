@@ -231,6 +231,18 @@ describe("thread-list Inbox row", () => {
     expect(screen.queryByLabelText(/^Inbox/)).toBeNull();
   });
 
+  it.each([null, { count: "3" }, { count: 1 }])(
+    "is absent without crashing when the inbox RPC returns invalid data (%j)",
+    async (invalid) => {
+      renderList({ unreadCount: () => invalid });
+      await screen.findByText("Loose thread");
+      await waitFor(() =>
+        expect(orderedRows()).toEqual(["thr_a", "thr_b", "thr_loose"]),
+      );
+      expect(screen.queryByLabelText(/^Inbox/)).toBeNull();
+    },
+  );
+
   it("is absent when the inbox plugin exposes no RPC", async () => {
     renderList({ threads: [LOOSE_THREAD] });
     await screen.findByText("Loose thread");

@@ -35,7 +35,10 @@ export function useInboxUnreadCount(): number | null {
     pluginId: INBOX_PLUGIN_ID,
   });
   if (query.error !== null || query.data === undefined) return null;
-  return query.data.count;
+  const parsed = inboxUnreadCountContract.unreadCount.output.safeParse(
+    query.data,
+  );
+  return parsed.success ? parsed.data.count : null;
 }
 
 export function isInboxPath(pathname: string): boolean {
