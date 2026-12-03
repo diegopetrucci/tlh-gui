@@ -145,7 +145,7 @@ describe("detached run FD boundary", () => {
     await control.deliveryChain;
     expect(session.getDetachedRunAssociations()).toEqual([
       {
-        candidate: { asyncId: "run-1", mode: "single" },
+        candidate: { asyncId: "run-1", mode: "single", agents: [] },
         toolCallId: "call-run-1",
         eligible: true,
         outcome: null,
@@ -163,7 +163,7 @@ describe("detached run FD boundary", () => {
     await control.deliveryChain;
     expect(session.getDetachedRunAssociations()).toEqual([
       {
-        candidate: { asyncId: "run-1", mode: "single" },
+        candidate: { asyncId: "run-1", mode: "single", agents: [] },
         toolCallId: "call-run-1",
         eligible: false,
         outcome: "completed",
@@ -177,7 +177,7 @@ describe("detached run FD boundary", () => {
     control.handleEvent(detachedLaunchEvent("run-1"));
     expect(session.getDetachedRunAssociations()).toEqual([
       {
-        candidate: { asyncId: "run-1", mode: "single" },
+        candidate: { asyncId: "run-1", mode: "single", agents: [] },
         toolCallId: "call-run-1",
         eligible: false,
         outcome: null,
@@ -186,7 +186,7 @@ describe("detached run FD boundary", () => {
     control.handleChannelMessage(activity("run-1"));
     expect(session.getDetachedRunAssociations()).toEqual([
       {
-        candidate: { asyncId: "run-1", mode: "single" },
+        candidate: { asyncId: "run-1", mode: "single", agents: [] },
         toolCallId: "call-run-1",
         eligible: true,
         outcome: null,
@@ -476,13 +476,13 @@ describe("detached run FD boundary", () => {
     );
     expect(session.getDetachedRunAssociations()).toEqual([
       {
-        candidate: { asyncId: "old-run", mode: "single" },
+        candidate: { asyncId: "old-run", mode: "single", agents: [] },
         toolCallId: "old-call",
         eligible: false,
         outcome: "paused",
       },
       {
-        candidate: { asyncId: "new-run", mode: "parallel" },
+        candidate: { asyncId: "new-run", mode: "parallel", agents: [] },
         toolCallId: "new-call",
         eligible: true,
         outcome: null,

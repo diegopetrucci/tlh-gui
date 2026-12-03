@@ -2852,7 +2852,7 @@ function detachedAssociation(
   overrides: Partial<PiDetachedRunAssociation> = {},
 ): PiDetachedRunAssociation {
   return {
-    candidate: { asyncId, mode: "single" },
+    candidate: { asyncId, mode: "single", agents: [] },
     toolCallId: `call-${asyncId}`,
     eligible: true,
     outcome: null,
@@ -2929,6 +2929,41 @@ describe("pi detached background-task lifecycle translation", () => {
       },
     });
     expect(events[0]).not.toMatchObject({ type: "turn/started" });
+  });
+
+  it.each([
+    { mode: "single", agents: ["web-scout"], expected: "web-scout" },
+    {
+      mode: "parallel",
+      agents: ["web-scout", "web-scout", "librarian"],
+      expected: "web-scout ×2, librarian",
+    },
+    {
+      mode: "single",
+      agents: [],
+      expected: "TLH detached subagent run",
+    },
+    {
+      mode: "parallel",
+      agents: [],
+      expected: "TLH detached parallel subagent run",
+    },
+  ] as const)("describes a $mode run with agents $agents", (entry) => {
+    const harness = createHarness();
+    openRootDelegation(harness);
+    const events = harness.translateDetached(
+      detachedAssociation("run-1", {
+        candidate: {
+          asyncId: "run-1",
+          mode: entry.mode,
+          agents: entry.agents,
+        },
+      }),
+    );
+    expect(events[0]).toMatchObject({
+      type: "item/started",
+      item: { type: "backgroundTask", description: entry.expected },
+    });
   });
 
   it("attaches delayed confirmation to the current or last turn without fabricating one", () => {
@@ -3042,7 +3077,7 @@ describe("pi detached background-task lifecycle translation", () => {
     const first = harness.translateDetached([
       detachedAssociation("run-a", { toolCallId: "call-run-1" }),
       detachedAssociation("run-b", {
-        candidate: { asyncId: "run-b", mode: "parallel" },
+        candidate: { asyncId: "run-b", mode: "parallel", agents: [] },
         toolCallId: "call-run-1",
       }),
     ]);
@@ -3056,7 +3091,7 @@ describe("pi detached background-task lifecycle translation", () => {
       harness.translateDetached([
         detachedAssociation("run-a", { toolCallId: "call-run-1" }),
         detachedAssociation("run-b", {
-          candidate: { asyncId: "run-b", mode: "parallel" },
+          candidate: { asyncId: "run-b", mode: "parallel", agents: [] },
           toolCallId: "call-run-1",
         }),
       ]),
@@ -3064,7 +3099,7 @@ describe("pi detached background-task lifecycle translation", () => {
 
     const lost = harness.translateDetached([
       detachedAssociation("run-b", {
-        candidate: { asyncId: "run-b", mode: "parallel" },
+        candidate: { asyncId: "run-b", mode: "parallel", agents: [] },
         toolCallId: "call-run-1",
       }),
     ]);
@@ -3072,7 +3107,7 @@ describe("pi detached background-task lifecycle translation", () => {
     const reopened = harness.translateDetached([
       detachedAssociation("run-a"),
       detachedAssociation("run-b", {
-        candidate: { asyncId: "run-b", mode: "parallel" },
+        candidate: { asyncId: "run-b", mode: "parallel", agents: [] },
         toolCallId: "call-run-1",
       }),
     ]);

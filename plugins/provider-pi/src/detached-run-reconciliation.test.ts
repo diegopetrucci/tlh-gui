@@ -63,8 +63,47 @@ describe("classifyDetachedResultCandidate", () => {
     expect(classifyDetachedResultCandidate(detachedLaunchEvent())).toEqual({
       asyncId: "run-1",
       mode: "single",
+      agents: [],
     });
   });
+
+  it("extracts agent names from telemetry steps in order", () => {
+    const steps = (...agents: unknown[]) => ({
+      telemetry: {
+        schemaVersion: 1,
+        steps: agents.map((agent, index) => ({ index, agent })),
+      },
+    });
+    expect(
+      classifyDetachedResultCandidate(detachedLaunchEvent(steps("web-scout"))),
+    ).toEqual({ asyncId: "run-1", mode: "single", agents: ["web-scout"] });
+    expect(
+      classifyDetachedResultCandidate(
+        detachedLaunchEvent({
+          mode: "parallel",
+          ...steps("web-scout", " librarian ", "", 7, "web-scout"),
+        }),
+      ),
+    ).toEqual({
+      asyncId: "run-1",
+      mode: "parallel",
+      agents: ["web-scout", "librarian", "web-scout"],
+    });
+  });
+
+  it.each([
+    { telemetry: null },
+    { telemetry: "bad" },
+    { telemetry: { steps: "bad" } },
+    { telemetry: { steps: [null, { agent: 3 }] } },
+  ])(
+    "keeps the candidate with no agents for malformed telemetry %#",
+    (extra) => {
+      expect(
+        classifyDetachedResultCandidate(detachedLaunchEvent(extra)),
+      ).toEqual({ asyncId: "run-1", mode: "single", agents: [] });
+    },
+  );
 
   it("recognizes single, parallel, and resumed runs by their new result ids", () => {
     expect(
@@ -75,12 +114,12 @@ describe("classifyDetachedResultCandidate", () => {
           mode: "parallel",
         }),
       ),
-    ).toEqual({ asyncId: "run-2", mode: "parallel" });
+    ).toEqual({ asyncId: "run-2", mode: "parallel", agents: [] });
     expect(
       classifyDetachedResultCandidate(
         detachedLaunchEvent({ asyncId: "run-3", runId: "run-3" }),
       ),
-    ).toEqual({ asyncId: "run-3", mode: "single" });
+    ).toEqual({ asyncId: "run-3", mode: "single", agents: [] });
   });
 
   it.each([
@@ -189,7 +228,7 @@ describe("detached run reconciliation", () => {
       reconciler.recordActivitySnapshot(detachedActivitySnapshot(["run-1"])),
     ).toBe(true);
     expect(reconciler.getEligibleCandidates()).toEqual([
-      { asyncId: "run-1", mode: "single" },
+      { asyncId: "run-1", mode: "single", agents: [] },
     ]);
     expect(reconciler.getOutcome("run-1")).toBeNull();
   });
@@ -233,7 +272,7 @@ describe("detached run reconciliation", () => {
       reconciler.recordActivitySnapshot(detachedActivitySnapshot(["run-1"])),
     ).toBe(true);
     expect(reconciler.getEligibleCandidates()).toEqual([
-      { asyncId: "run-1", mode: "single" },
+      { asyncId: "run-1", mode: "single", agents: [] },
     ]);
   });
 
@@ -249,7 +288,7 @@ describe("detached run reconciliation", () => {
     expect(reconciler.recordResult(detachedLaunchEvent())).not.toBeNull();
     expect(reconciler.recordResult(detachedLaunchEvent())).not.toBeNull();
     expect(reconciler.getEligibleCandidates()).toEqual([
-      { asyncId: "run-1", mode: "single" },
+      { asyncId: "run-1", mode: "single", agents: [] },
     ]);
     expect(reconciler.recordOutcome(detachedCompletionEvent())).toBe(true);
     expect(reconciler.recordOutcome(detachedCompletionEvent())).toBe(true);
@@ -293,7 +332,7 @@ describe("detached run reconciliation", () => {
     expect(reconciler.recordOutcome({ id: 2, state: "failed" })).toBe(false);
     expect(reconciler.recordOutcome({ runId: "run-1" })).toBe(false);
     expect(reconciler.getEligibleCandidates()).toEqual([
-      { asyncId: "run-1", mode: "single" },
+      { asyncId: "run-1", mode: "single", agents: [] },
     ]);
     expect(
       parseDetachedActivitySnapshot({ activeAsyncJobIds: [null] }),
@@ -321,7 +360,7 @@ describe("detached run reconciliation", () => {
     );
     reconciler.recordActivitySnapshot(detachedActivitySnapshot(["new-run"]));
     expect(reconciler.getEligibleCandidates()).toEqual([
-      { asyncId: "new-run", mode: "single" },
+      { asyncId: "new-run", mode: "single", agents: [] },
     ]);
     reconciler.dispose();
     expect(reconciler.getEligibleCandidates()).toEqual([]);
