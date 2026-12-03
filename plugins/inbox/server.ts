@@ -146,7 +146,7 @@ export function createInboxPlugin(options: InboxPluginOptions = {}) {
         label: "Grace period (seconds)",
         description:
           "How long a finished, failed or waiting thread stays unread before it is added to the Inbox.",
-        default: 30,
+        default: 0,
       },
       summaries: {
         type: "boolean",

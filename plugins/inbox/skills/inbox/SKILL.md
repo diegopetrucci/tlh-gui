@@ -39,7 +39,7 @@ bb plugin disable bb--inbox
   (automations, for example) count.
 - A thread is added when it finishes a turn, fails, or asks for input
   (a question or approval), and is still unread after the grace period
-  (`graceSeconds`, default 30). Before adding, the plugin re-checks the
+  (`graceSeconds`, default 0, so items appear within about 2 seconds). Before adding, the plugin re-checks the
   source. A finish or failure you read during the grace period is not added.
   A question is added while it is still pending even if you read it, and
   shows as read; one you answered meanwhile is not added.
@@ -82,7 +82,7 @@ items that already fell back to thread text keep it.
 
 | Key               | Default | Meaning                                                                           |
 | ----------------- | ------- | --------------------------------------------------------------------------------- |
-| `graceSeconds`    | `30`    | How long a thread stays unread before it is added.                                |
+| `graceSeconds`    | `0`     | How long a thread stays unread before it is added.                                |
 | `summaries`       | `true`  | Use a hidden Pi thread for summaries; when off, items show truncated thread text. |
 | `summarizerModel` | empty   | Pi model for summaries; empty uses Pi's default.                                  |
 
