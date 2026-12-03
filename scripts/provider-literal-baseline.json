@@ -1,6 +1,6 @@
 {
   "_comment": "Provider-literal ratchet (G1). Per-file occurrence count of provider-ID references in core. May only go DOWN. Regenerate: node scripts/check-provider-literal-ratchet.mjs --write. Every counted file must have an `allowlist` entry (count, reason, owner, diesAt); the entries are authored by hand and survive --write; `fork: true` marks tlh fork-owned entries whose increase --base accepts at the allowlisted count. Delete this file and the guard when empty.",
-  "total": 16,
+  "total": 17,
   "files": {
     "apps/demo-server/src/fixtures/providers.ts": 3,
     "apps/demo-server/src/fixtures/world.ts": 2,
@@ -9,7 +9,8 @@
     "packages/db/src/migrate.ts": 1,
     "packages/scripts/src/commands/archive-codex-tmp-bb-sessions.ts": 1,
     "packages/scripts/src/lib/seed-perf-fixture.ts": 3,
-    "plugins/automations/src/tlh-provider-relabel.ts": 1
+    "plugins/automations/src/tlh-provider-relabel.ts": 1,
+    "plugins/inbox/summarizer.ts": 1
   },
   "allowlist": {
     "apps/demo-server/src/fixtures/providers.ts": {
@@ -60,6 +61,13 @@
       "reason": "fork-owned one-time legacy relabel of pre-split pi threads to tlh",
       "owner": "tlh fork",
       "diesAt": "when no supported fork install predates the provider split",
+      "fork": true
+    },
+    "plugins/inbox/summarizer.ts": {
+      "count": 1,
+      "reason": "fork-owned Inbox summarizer deliberately runs on normal pi",
+      "owner": "tlh fork",
+      "diesAt": "when the Inbox summarizer gets a provider-agnostic or locked-down summarizer",
       "fork": true
     }
   }

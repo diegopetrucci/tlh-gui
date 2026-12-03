@@ -78,6 +78,10 @@
     "category": "utilities",
     "screenshots": []
   },
+  "inbox": {
+    "category": "utilities",
+    "screenshots": []
+  },
   "plugin-api-docs": {
     "category": "plugin-development",
     "screenshots": [

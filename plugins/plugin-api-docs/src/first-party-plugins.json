@@ -85,6 +85,11 @@
     "icon": "Star"
   },
   {
+    "id": "bb--inbox",
+    "name": "Inbox",
+    "icon": "Mail"
+  },
+  {
     "id": "memory",
     "name": "Memory",
     "icon": "Brain"

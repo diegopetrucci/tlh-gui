@@ -5,6 +5,7 @@ import {
 import { CompactViewportOverrideProvider } from "@/components/ui/hooks/use-compact-viewport";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { PreferencesSync } from "./app/preferences/PreferencesSync.js";
+import { isInboxPath } from "./app/list/InboxRow.js";
 import { ProjectList } from "./app/list/ProjectList.js";
 import { useSidebarThreadReveal } from "./app/list/useSidebarThreadReveal.js";
 import { moveThreadAction } from "./app/rows/moveThreadAction.js";
@@ -23,6 +24,7 @@ function ThreadList({
         <ThreadSelectionProvider activeThreadId={activeThreadId}>
           <ProjectList
             activeThreadId={activeThreadId}
+            inboxActive={isInboxPath(window.location.pathname)}
             onProjectSelect={onNavigate}
           />
         </ThreadSelectionProvider>
