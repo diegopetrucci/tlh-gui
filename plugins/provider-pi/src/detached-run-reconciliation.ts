@@ -6,6 +6,7 @@ const detachedRunCandidateSchema = z
   .object({
     asyncId: asyncIdSchema,
     mode: detachedRunModeSchema,
+    agents: z.array(z.string().trim().min(1)).default([]),
   })
   .strict();
 
@@ -39,6 +40,7 @@ export type DetachedRunMode = z.infer<typeof detachedRunModeSchema>;
 export interface DetachedRunCandidate {
   readonly asyncId: string;
   readonly mode: DetachedRunMode;
+  readonly agents: readonly string[];
 }
 
 export type DetachedRunOutcomeKind =
@@ -103,6 +105,23 @@ function extractDetachedResultDetails(value: unknown): unknown {
   return null;
 }
 
+function extractDetachedAgents(details: unknown): readonly string[] {
+  if (!isRecord(details) || !isRecord(details.telemetry)) {
+    return [];
+  }
+  const steps = details.telemetry.steps;
+  if (!Array.isArray(steps)) {
+    return [];
+  }
+  return steps.flatMap((step: unknown) => {
+    if (!isRecord(step) || typeof step.agent !== "string") {
+      return [];
+    }
+    const agent = step.agent.trim();
+    return agent.length > 0 ? [agent] : [];
+  });
+}
+
 export function classifyDetachedResultCandidate(
   value: unknown,
 ): DetachedRunCandidate | null {
@@ -115,7 +134,11 @@ export function classifyDetachedResultCandidate(
   if (result.awaited === true || result.results.length !== 0) {
     return null;
   }
-  return { asyncId: result.asyncId, mode: result.mode };
+  return {
+    asyncId: result.asyncId,
+    mode: result.mode,
+    agents: extractDetachedAgents(result),
+  };
 }
 
 export function parseDetachedActivitySnapshot(
@@ -175,6 +198,7 @@ export function createDetachedRunReconciler(): DetachedRunReconciler {
     const candidate: DetachedRunCandidate = {
       asyncId: parsed.data.asyncId,
       mode: parsed.data.mode,
+      agents: parsed.data.agents,
     };
     const previous = candidates.get(candidate.asyncId);
     if (previous !== undefined && previous.mode !== candidate.mode) {
