@@ -680,6 +680,75 @@ describe("push sender", () => {
     }
   });
 
+  it("holds finished turns while background agents run and notifies once they settle", async () => {
+    const host = await setup();
+    try {
+      await host.addSubscription();
+      const thread = host.setThread({ activeBackgroundAgentCount: 1 });
+      await host.harness.behavior.emitThreadEvent("thread.idle", {
+        thread: { ...thread, activeBackgroundAgentCount: 0 },
+        lastAssistantText: "Launched agents",
+      });
+      await waitForCoalesce();
+      expect(host.expo.requests).toEqual([]);
+      expect(host.clientSignals()).toEqual([]);
+
+      const settled = {
+        ...thread,
+        activeBackgroundAgentCount: 0,
+        latestAttentionAt: 200,
+      };
+      host.threads.set(thread.id, settled);
+      await host.harness.behavior.emitThreadEvent("thread.idle", {
+        thread: settled,
+        lastAssistantText: "All agents finished",
+      });
+
+      await vi.waitFor(() => expect(host.expo.requests).toHaveLength(1));
+      await waitForCoalesce();
+      expect(host.expo.requests).toHaveLength(1);
+      expect(alertMessage(host.expo.requests[0]?.[0]).body).toBe(
+        "All agents finished",
+      );
+    } finally {
+      await host.cleanup();
+    }
+  });
+
+  it("still notifies errors and pending interactions while background agents run", async () => {
+    const host = await setup();
+    try {
+      await host.addSubscription();
+      const failed = host.setThread({
+        id: "thread-failed",
+        status: "error",
+        activeBackgroundAgentCount: 2,
+      });
+      await host.harness.behavior.emitThreadEvent("thread.failed", {
+        thread: failed,
+        error: "Boom",
+      });
+      const asking = host.setThread({
+        id: "thread-asking",
+        status: "active",
+        activeBackgroundAgentCount: 2,
+      });
+      const interaction = pendingQuestion(asking.id, "Ship it?");
+      host.interactions.set(asking.id, [interaction]);
+      await host.harness.behavior.emitThreadEvent("interaction.pending", {
+        thread: asking,
+        interaction,
+      });
+
+      await vi.waitFor(() => expect(host.expo.requests).toHaveLength(2));
+      expect(
+        host.expo.requests.map((request) => request[0]?.data?.kind).sort(),
+      ).toEqual(["pending-interaction", "thread-error"]);
+    } finally {
+      await host.cleanup();
+    }
+  });
+
   it("coalesces interaction and idle events, prefers the interaction, and checks it again", async () => {
     const host = await setup();
     try {

@@ -13,6 +13,10 @@
 - New bundled Inbox plugin: a locked row at the top of the thread list, and a page, collect finished and failed threads that are still unread within about 2 seconds of finishing (a thread you were watching is not added), and questions that are still pending (read or not), with a short summary. They leave when you reply, answer, archive, delete or mark them done. Use `bb inbox list|done|open`, and see the `inbox` skill.
 - Summaries come from a hidden Pi thread that runs with full permissions, so text in a summarized thread could act with them. To turn summaries off, run `bb plugin config bb--inbox set summaries false`. To remove the Inbox entirely, run `bb plugin disable bb--inbox`.
 
+### Push notifications
+
+- Finished-turn notifications are now held while a thread has background agents running; you get one from a later finished turn once none remain (TLH wakes the thread when they finish); agent completion alone does not notify. Questions, approvals and errors are not affected by this hold.
+
 ### Thread row actions
 
 - Thread rows now show pin next to archive by default. Saved `rowActions` preferences are unchanged. To restore the old default, run `bb thread-list prefs set rowActions '["bb--core/archive"]'`.
