@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
+import inboxApp from "./app";
 import { INBOX_ITEMS_TAG, inboxRpcContract, type InboxItem } from "./contract";
 import { formatRelativeTime } from "./app";
 
@@ -218,4 +219,49 @@ it("formats relative time", () => {
   expect(formatRelativeTime(NOW - 90_000, NOW)).toBe("1m ago");
   expect(formatRelativeTime(NOW - 3 * 3_600_000, NOW)).toBe("3h ago");
   expect(formatRelativeTime(NOW - 2 * 86_400_000, NOW)).toBe("2d ago");
+});
+
+type Builder = Parameters<typeof inboxApp.setup>[0];
+type RegisteredCommand = {
+  id: string;
+  title: string;
+  defaultShortcut: { key: string; mod: boolean };
+  run: () => void;
+};
+
+function captureCommands(): RegisteredCommand[] {
+  const commands: RegisteredCommand[] = [];
+  const noop = new Proxy(() => {}, { get: () => noop, apply: () => {} });
+  const stub = {
+    slots: noop,
+    commands: { register: (c: RegisteredCommand) => commands.push(c) },
+  };
+  inboxApp.setup(stub as unknown as Builder);
+  return commands;
+}
+
+it("registers Open Inbox with Mod+I and navigates to the inbox panel once the overlay is mounted", () => {
+  const [command, ...rest] = captureCommands();
+  expect(rest).toEqual([]);
+  expect(command).toMatchObject({
+    id: "open",
+    title: "Open Inbox",
+    defaultShortcut: { key: "i", mod: true },
+  });
+  command!.run();
+
+  const overlay = renderSlot(
+    { component: app.appOverlays[0]!.component },
+    {},
+    {},
+  );
+  expect(overlay.navigateCalls).toEqual([]);
+  command!.run();
+  expect(overlay.navigateCalls).toEqual([
+    expect.objectContaining({ method: "toPluginPanel", path: "inbox" }),
+  ]);
+
+  overlay.unmount();
+  command!.run();
+  expect(overlay.navigateCalls).toHaveLength(1);
 });

@@ -1,6 +1,14 @@
-import { experimental_useRpcQuery as useRpcQuery } from "@get-bb/plugin-sdk/app";
+import {
+  experimental_useRpcQuery as useRpcQuery,
+  internal_DO_NOT_USE_usePluginCommandShortcut as usePluginCommandShortcut,
+} from "@get-bb/plugin-sdk/app";
 import { z } from "zod";
 import { Icon } from "@/components/ui/icon";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import {
   PROJECT_LIST_ACTION_BUTTON_CLASS,
@@ -55,13 +63,15 @@ export function InboxRow({
   onNavigate?: () => void;
 }) {
   const label = count > 0 ? `Inbox, ${count} unread` : "Inbox";
-  return (
+  const shortcut = usePluginCommandShortcut(INBOX_PLUGIN_ID, "open");
+  const link = (
     <a
       href={INBOX_HREF}
       draggable={false}
       data-sidebar-inbox-row=""
       aria-label={label}
       aria-current={active ? "page" : undefined}
+      aria-keyshortcuts={shortcut?.ariaKeyshortcuts}
       onClick={onNavigate}
       className={cn(
         PROJECT_LIST_ACTION_BUTTON_CLASS,
@@ -83,5 +93,14 @@ export function InboxRow({
         </span>
       ) : null}
     </a>
+  );
+  if (shortcut === null) return link;
+  return (
+    <Tooltip delayDuration={700}>
+      <TooltipTrigger asChild>{link}</TooltipTrigger>
+      <TooltipContent className="px-1.5 py-1">
+        <kbd className="font-sans leading-4 tabular-nums">{shortcut.label}</kbd>
+      </TooltipContent>
+    </Tooltip>
   );
 }

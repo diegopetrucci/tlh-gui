@@ -4874,3 +4874,24 @@ precedence, bounded discovery failure, and module-ABI preservation after Node
 replacement. Settle the shared process-local instance lifecycle across SDK
 bundle versions and whether `bundledNpmCli` belongs on the public surface before
 removing the prefix.
+
+## `internal_DO_NOT_USE_usePluginCommandShortcut` (`@get-bb/plugin-sdk/app`)
+
+Internal to bb's bundled `thread-list` plugin: the `internal_DO_NOT_USE_` prefix marks members that are not part of the plugin API, are not offered to third-party plugins, and may change or disappear in any release.
+
+`internal_DO_NOT_USE_usePluginCommandShortcut(pluginId, commandId)` returns
+`{ label, ariaKeyshortcuts }` for the current effective shortcut of the plugin
+command `plugin:<pluginId>/<commandId>`, or null when the command is unbound or
+unknown. It reads the same keybindings as core's `useAppCommandShortcut`
+(`getShortcut`, `presentAppShortcut`, `browserPlatform`), so user keybinding
+overrides are reflected.
+
+Only caller: the bundled thread-list plugin's sidebar Inbox row, which shows
+the `bb--inbox` `open` shortcut in its hover tooltip. Forks of thread-list
+inherit the call. Core path: `useAppCommandShortcut` in
+`AppCommandProvider.tsx`; the host implementation is
+`apps/app/src/lib/plugin-command-shortcut.ts`.
+
+**Audit before stabilizing.** Decide whether plugins other than the owner of a
+command may read its shortcut, and whether this should become a general
+command-shortcut hook with an `experimental_` name.

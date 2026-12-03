@@ -102,6 +102,7 @@ import {
   type PluginSidebarThreadDraftState,
   type PluginSidebarThreadRowStatus,
   type PluginSidebarThreadShortcut,
+  type ExperimentalShortcutPresentation,
   type PluginSidebarThreadSplit,
   type PluginProvidersState,
   type PluginSidebarThreadsState,
@@ -385,6 +386,7 @@ interface SlotEnv {
   >;
   sidebarRowStatuses: ReadonlyMap<string, PluginSidebarThreadRowStatus>;
   sidebarShortcuts: ReadonlyMap<string, PluginSidebarThreadShortcut>;
+  pluginCommandShortcuts: ReadonlyMap<string, ExperimentalShortcutPresentation>;
   sidebarSplitLayout: PluginSidebarSplitLayout | null;
   composerRenderer: ExperimentalComposerRendererApi | null;
   environmentProviders: PluginEnvironmentProvidersState;
@@ -2048,6 +2050,13 @@ const testPluginSdkApp = {
     const env = useSlotEnv("useSidebarThreadShortcut");
     return env.sidebarShortcuts.get(threadId) ?? null;
   },
+  internal_DO_NOT_USE_usePluginCommandShortcut(
+    pluginId,
+    commandId,
+  ): ExperimentalShortcutPresentation | null {
+    const env = useSlotEnv("internal_DO_NOT_USE_usePluginCommandShortcut");
+    return env.pluginCommandShortcuts.get(`${pluginId}/${commandId}`) ?? null;
+  },
   ThreadTitle: TestThreadTitle,
   experimental_ThreadStatusGlyph: TestThreadStatusGlyph,
   experimental_resolveThreadStatus,
@@ -2458,6 +2467,11 @@ export interface RenderSlotOptions<
    * null.
    */
   sidebarShortcuts?: Record<string, PluginSidebarThreadShortcut>;
+  /**
+   * Shortcuts `internal_DO_NOT_USE_usePluginCommandShortcut()` reports, keyed
+   * by `"<pluginId>/<commandId>"`. Omitted → every command reports null.
+   */
+  pluginCommandShortcuts?: Record<string, ExperimentalShortcutPresentation>;
   /** The split layout `useSidebarSplitLayout()` reports. Omitted → null. */
   sidebarSplitLayout?: PluginSidebarSplitLayout;
   /**
@@ -3022,6 +3036,9 @@ export function renderSlot<
   const sidebarShortcuts = new Map(
     Object.entries(options.sidebarShortcuts ?? {}),
   );
+  const pluginCommandShortcuts = new Map(
+    Object.entries(options.pluginCommandShortcuts ?? {}),
+  );
   const sidebarThreads: PluginSidebarThreadsState = {
     experimental_archived:
       options.sidebarThreads?.experimental_archived ?? null,
@@ -3460,6 +3477,7 @@ export function renderSlot<
     threadExtensionStates: options.threadExtensionStates ?? {},
     sidebarRowStatuses,
     sidebarShortcuts,
+    pluginCommandShortcuts,
     sidebarSplitLayout: options.sidebarSplitLayout ?? null,
     composerRenderer: options.composerRenderer ?? null,
     environmentProviders,

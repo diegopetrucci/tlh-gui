@@ -6028,6 +6028,16 @@ export interface PluginSdkApp {
     threadId: string,
   ): PluginSidebarThreadShortcut | null;
   /**
+   * Internal to bb's own first-party plugins; not part of the plugin API.
+   * The current effective shortcut, including user overrides, of the plugin
+   * command `commandId` registered by plugin `pluginId`, formatted for
+   * display. Null when the command is unbound or unknown.
+   */
+  internal_DO_NOT_USE_usePluginCommandShortcut(
+    pluginId: string,
+    commandId: string,
+  ): ExperimentalShortcutPresentation | null;
+  /**
    * A thread's display title with `@project:`, `@section:`, and `@thread:`
    * mentions rendered as bb's chips (see {@link PluginThreadTitleProps}).
    * Inline content; wrap it in your own truncating container. The plain-text
