@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PluginThreadListProps } from "@get-bb/plugin-sdk/app";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
@@ -57,11 +57,16 @@ function renderList({
   threads = [...PINNED_THREADS, LOOSE_THREAD],
   unreadCount,
   onNavigate = vi.fn(),
+  pluginCommandShortcuts,
 }: {
   preferences?: Partial<PreferenceValues>;
   threads?: ReturnType<typeof makeSidebarThread>[];
   unreadCount?: () => unknown;
   onNavigate?: () => void;
+  pluginCommandShortcuts?: Record<
+    string,
+    { ariaKeyshortcuts: string; label: string }
+  >;
 }) {
   setPreferencesMirrorStorageForTest(null);
   const props: PluginThreadListProps = {
@@ -72,6 +77,7 @@ function renderList({
     searchQuery: "",
   };
   return renderSlot(registration, props, {
+    ...(pluginCommandShortcuts ? { pluginCommandShortcuts } : {}),
     sidebarThreads: { projects: PROJECTS, sections: [], threads },
     rpc: {
       listPreferences: () => ({
@@ -254,6 +260,50 @@ describe("thread-list Inbox row", () => {
     });
     const row = await screen.findByLabelText("Inbox, 1 unread");
     expect(row.getAttribute("aria-current")).toBe("page");
+  });
+
+  it("shows the Inbox shortcut in a tooltip only after the hover delay when bound", async () => {
+    renderList({
+      unreadCount: () => ({ count: 1, summariesDegraded: false }),
+      pluginCommandShortcuts: {
+        "bb--inbox/open": { ariaKeyshortcuts: "Meta+Shift+I", label: "⇧⌘I" },
+      },
+    });
+    const row = await screen.findByLabelText("Inbox, 1 unread");
+    expect(row.getAttribute("aria-keyshortcuts")).toBe("Meta+Shift+I");
+    vi.useFakeTimers();
+    try {
+      fireEvent.pointerMove(row, { pointerType: "mouse" });
+      act(() => {
+        vi.advanceTimersByTime(699);
+      });
+      expect(screen.queryByText("⇧⌘I")).toBeNull();
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(screen.getAllByText("⇧⌘I").length).toBeGreaterThan(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("renders no tooltip or aria-keyshortcuts when the Inbox shortcut is unbound", async () => {
+    renderList({
+      unreadCount: () => ({ count: 1, summariesDegraded: false }),
+    });
+    const row = await screen.findByLabelText("Inbox, 1 unread");
+    expect(row.hasAttribute("aria-keyshortcuts")).toBe(false);
+    vi.useFakeTimers();
+    try {
+      fireEvent.pointerMove(row, { pointerType: "mouse" });
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(document.querySelector("[role=tooltip]")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(row.getAttribute("href")).toBe(INBOX_HREF);
   });
 
   it("is not a thread: no actions, drag, selection, or hide controls", async () => {

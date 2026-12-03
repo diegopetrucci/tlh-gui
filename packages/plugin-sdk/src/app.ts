@@ -338,6 +338,9 @@ export const useSidebarSplitLayout = runtimeFunction("useSidebarSplitLayout");
 export const useSidebarThreadShortcut = runtimeFunction(
   "useSidebarThreadShortcut",
 );
+export const internal_DO_NOT_USE_usePluginCommandShortcut = runtimeFunction(
+  "internal_DO_NOT_USE_usePluginCommandShortcut",
+);
 export const ThreadTitle = runtimeComponent("ThreadTitle");
 export const experimental_ThreadStatusGlyph = runtimeComponent(
   "experimental_ThreadStatusGlyph",

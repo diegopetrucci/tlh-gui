@@ -95,6 +95,7 @@ import {
   useSidebarThreadSplit,
 } from "./plugin-sidebar-split";
 import { useExperiment } from "./plugin-experiments";
+import { usePluginCommandShortcut } from "./plugin-command-shortcut";
 import {
   experimental_PluginRpcCallError,
   experimental_THREAD_ACTION_GROUPS,
@@ -248,6 +249,7 @@ export const pluginSdkAppImplementation = {
   useSidebarThreadRowStatuses,
   useSidebarSplitLayout,
   useSidebarThreadShortcut,
+  internal_DO_NOT_USE_usePluginCommandShortcut: usePluginCommandShortcut,
   ThreadTitle: PluginThreadTitle,
   experimental_ThreadStatusGlyph: ThreadStatusGlyph,
   experimental_resolveThreadStatus,

@@ -18,6 +18,22 @@ import {
 
 const PANEL_PATH = "inbox";
 const NOW_TICK_MS = 30_000;
+const OPEN_COMMAND_ID = "open";
+
+type Navigate = ReturnType<typeof useBbNavigate>;
+
+let overlayNavigate: Navigate | null = null;
+
+function InboxNavigateOverlay() {
+  const navigate = useBbNavigate();
+  useEffect(() => {
+    overlayNavigate = navigate;
+    return () => {
+      if (overlayNavigate === navigate) overlayNavigate = null;
+    };
+  }, [navigate]);
+  return null;
+}
 
 const KIND_PRESENTATION: Record<
   InboxItemKind,
@@ -308,6 +324,18 @@ function InboxPanel(_props: PluginNavPanelProps) {
 }
 
 export default definePluginApp((app) => {
+  app.slots.experimental_appOverlay({
+    id: "navigate",
+    component: InboxNavigateOverlay,
+  });
+  app.commands.register({
+    id: OPEN_COMMAND_ID,
+    title: "Open Inbox",
+    defaultShortcut: { key: "i", mod: true },
+    run() {
+      overlayNavigate?.toPluginPanel(PANEL_PATH);
+    },
+  });
   app.slots.navPanel({
     id: "inbox",
     title: "Inbox",

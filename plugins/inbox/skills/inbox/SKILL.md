@@ -32,6 +32,10 @@ bb plugin disable bb--inbox
   `BB_APP_URL` set. It cannot open the app; open the printed location in bb.
   `--json` prints `{ route, url, opened: false }`.
 
+The app also has an "Open Inbox" command (Cmd+I on macOS, Ctrl+I elsewhere)
+that opens the Inbox page. You can rebind it in keyboard settings, and it is in
+the command palette.
+
 ## What gets added
 
 - Only primary threads: visible, top-level (no parent), not archived or
