@@ -49,13 +49,13 @@ function mount(initial: InboxItem[], degraded = false) {
           unreadCount: items.filter((it) => !it.read).length,
           summariesDegraded,
         }),
-        markDone: (raw) => {
-          const { threadId } = inboxRpcContract.markDone.input.parse(raw);
+        dismiss: (raw) => {
+          const { threadId } = inboxRpcContract.dismiss.input.parse(raw);
           const before = items.length;
           items = items.filter((it) => it.threadId !== threadId);
           return { removed: items.length < before };
         },
-        markAllDone: () => {
+        dismissAll: () => {
           const removed = items.length;
           items = [];
           return { removed };
@@ -144,23 +144,27 @@ it("opens the source thread", async () => {
   ]);
 });
 
-it("removes an item when marked done", async () => {
+it("removes an item when dismissed", async () => {
   const { page, slot } = mount([
     item({ threadId: "a" }),
     item({ threadId: "b" }),
   ]);
   const rows = await page.findAllByTestId("inbox-item");
-  fireEvent.click(within(rows[0]!).getByRole("button", { name: "Done" }));
+  expect(
+    within(rows[0]!).getByRole("button", { name: "Dismiss" }).parentElement
+      ?.title,
+  ).toBe("Remove from Inbox. The thread is not changed.");
+  fireEvent.click(within(rows[0]!).getByRole("button", { name: "Dismiss" }));
   await waitFor(() =>
     expect(page.getAllByTestId("inbox-item")).toHaveLength(1),
   );
   expect(page.getByTestId("inbox-item").dataset.threadId).toBe("b");
-  expect(slot.rpcCalls.some((call) => call.method === "markDone")).toBe(true);
+  expect(slot.rpcCalls.some((call) => call.method === "dismiss")).toBe(true);
 });
 
-it("clears everything with Mark all done and shows the empty state", async () => {
+it("clears everything with Dismiss all and shows the empty state", async () => {
   const { page } = mount([item({ threadId: "a" }), item({ threadId: "b" })]);
-  fireEvent.click(await page.findByRole("button", { name: "Mark all done" }));
+  fireEvent.click(await page.findByRole("button", { name: "Dismiss all" }));
   expect(await page.findByTestId("inbox-empty")).toBeTruthy();
   expect(page.getByText("Nothing needs you")).toBeTruthy();
 });
@@ -168,7 +172,7 @@ it("clears everything with Mark all done and shows the empty state", async () =>
 it("shows the empty state when there are no items", async () => {
   const { page } = mount([]);
   expect(await page.findByTestId("inbox-empty")).toBeTruthy();
-  expect(page.queryByRole("button", { name: "Mark all done" })).toBeNull();
+  expect(page.queryByRole("button", { name: "Dismiss all" })).toBeNull();
 });
 
 it("applies live inserts, updates and removals without reordering others", async () => {

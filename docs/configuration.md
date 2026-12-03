@@ -1376,7 +1376,7 @@ off shows truncated thread text instead (also in `bb inbox list`). `summarizerMo
 picks the Pi model; empty uses Pi's default. Set them with
 `bb plugin config bb--inbox set <key> <value>`. Disable the plugin with
 `bb plugin disable bb--inbox`. See the `inbox` skill for add/remove rules and
-`bb inbox list|done|open`.
+`bb inbox list|dismiss|open`.
 
 ### Storage & retention
 

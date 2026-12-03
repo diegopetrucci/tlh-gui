@@ -3,14 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Collects finished, failed and waiting threads with a short summary until you reply or mark them done.",
+  "description": "Collects finished, failed and waiting threads with a short summary until you reply or dismiss them.",
   "engines": {
     "bb": ">=0.0",
     "bbPluginSdk": ">=0.6.116"
   },
   "bb": {
     "name": "Inbox",
-    "description": "Collects finished, failed and waiting threads with a short summary until you reply or mark them done.",
+    "description": "Collects finished, failed and waiting threads with a short summary until you reply or dismiss them.",
     "branding": {
       "icon": "Mail"
     },

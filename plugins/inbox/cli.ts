@@ -14,8 +14,8 @@ export interface InboxCliActions {
     unreadCount: number;
     summariesDegraded: boolean;
   };
-  markDone(threadId: string): { removed: boolean };
-  markAllDone(): { removed: number };
+  dismiss(threadId: string): { removed: boolean };
+  dismissAll(): { removed: number };
   appUrl(): string | null;
 }
 
@@ -62,7 +62,7 @@ export function inboxCli(actions: InboxCliActions): PluginCliRegistration {
     name: "inbox",
     summary: "List and clear the Inbox of threads waiting for you",
     description:
-      "The Inbox collects finished, failed and waiting top-level threads until you reply, answer, archive or mark them done.",
+      "The Inbox collects finished, failed and waiting top-level threads until you reply, answer, archive or dismiss them.",
     commands: {
       list: cliCommand({
         summary: "List Inbox items, newest first",
@@ -77,7 +77,7 @@ export function inboxCli(actions: InboxCliActions): PluginCliRegistration {
           };
         },
       }),
-      done: cliCommand({
+      dismiss: cliCommand({
         summary: "Remove one thread from the Inbox, or all of them with --all",
         positionals: [
           {
@@ -99,11 +99,11 @@ export function inboxCli(actions: InboxCliActions): PluginCliRegistration {
           if ((threadId === undefined) === !all) {
             throw new PluginCliError("Pass a thread id or --all, not both", {
               code: "invalid_arguments",
-              hint: "Use `bb inbox done <threadId>` or `bb inbox done --all`.",
+              hint: "Use `bb inbox dismiss <threadId>` or `bb inbox dismiss --all`.",
             });
           }
           if (all) {
-            const { removed } = actions.markAllDone();
+            const { removed } = actions.dismissAll();
             return {
               exitCode: 0,
               stdout: input.options.json
@@ -112,7 +112,7 @@ export function inboxCli(actions: InboxCliActions): PluginCliRegistration {
             };
           }
           const id = threadId as string;
-          const { removed } = actions.markDone(id);
+          const { removed } = actions.dismiss(id);
           if (!removed) {
             throw new PluginCliError(`Thread ${id} is not in the Inbox`, {
               code: "not_found",

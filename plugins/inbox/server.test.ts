@@ -717,23 +717,23 @@ describe("removal", () => {
     expect(await s.list()).toEqual([]);
   });
 
-  it("marks items done, never resurrecting them, and can clear all", async () => {
+  it("dismisses items, never resurrecting them, and can clear all", async () => {
     const s = await withItem();
     await s.idle(s.seed({ id: "t2" }));
     await s.elapse(GRACE_MS + 1);
     expect(await s.list()).toHaveLength(2);
 
-    expect(
-      await s.fake.harness.callRpc("markDone", { threadId: "t1" }),
-    ).toEqual({ removed: true });
-    expect(
-      await s.fake.harness.callRpc("markDone", { threadId: "t1" }),
-    ).toEqual({ removed: false });
+    expect(await s.fake.harness.callRpc("dismiss", { threadId: "t1" })).toEqual(
+      { removed: true },
+    );
+    expect(await s.fake.harness.callRpc("dismiss", { threadId: "t1" })).toEqual(
+      { removed: false },
+    );
     await s.idle(s.seed());
     await s.elapse(GRACE_MS + 1);
     expect((await s.list()).map((item) => item.threadId)).toEqual(["t2"]);
 
-    expect(await s.fake.harness.callRpc("markAllDone", null)).toEqual({
+    expect(await s.fake.harness.callRpc("dismissAll", null)).toEqual({
       removed: 1,
     });
     expect(await s.list()).toEqual([]);
@@ -747,7 +747,7 @@ describe("removal", () => {
     expect(s.fake.harness.realtimeSignals.at(-1)).toMatchObject({
       channel: "changed",
     });
-    await s.fake.harness.callRpc("markDone", { threadId: "t1" });
+    await s.fake.harness.callRpc("dismiss", { threadId: "t1" });
     expect(s.fake.harness.realtimeSignals.at(-1)?.payload).toEqual({
       unreadCount: 0,
       summariesDegraded: false,
@@ -1005,7 +1005,7 @@ describe("restart", () => {
     expect(result.items).toHaveLength(3);
   });
 
-  it("does not resurrect items marked done across a restart", async () => {
+  it("does not resurrect dismissed items across a restart", async () => {
     const unread = makeThreadResponse({
       id: "unread",
       latestAttentionAt: T0 - 60_000,
@@ -1015,7 +1015,7 @@ describe("restart", () => {
     s.threads.set("unread", unread);
     await s.elapse(GRACE_MS + 1);
     expect(await s.list()).toHaveLength(1);
-    await s.fake.harness.callRpc("markDone", { threadId: "unread" });
+    await s.fake.harness.callRpc("dismiss", { threadId: "unread" });
 
     const restarted = await s.reload();
     await vi.advanceTimersByTimeAsync(GRACE_MS + 1);
@@ -1712,7 +1712,7 @@ describe("startup revalidation", () => {
     s.threads.set("t1", asking);
     await s.elapse(GRACE_MS + 1);
     expect(await s.list()).toHaveLength(1);
-    await s.fake.harness.callRpc("markDone", { threadId: "t1" });
+    await s.fake.harness.callRpc("dismiss", { threadId: "t1" });
     vi.setSystemTime(T0 + 40 * 24 * 60 * 60 * 1000);
     expect(await reloaded(s as never)).toEqual([]);
     expect(await reloaded(s as never)).toEqual([]);
@@ -1731,7 +1731,7 @@ describe("startup revalidation", () => {
       await s.elapse(0);
       await s.elapse(GRACE_MS + 1);
       expect(await s.list()).toHaveLength(1);
-      await s.fake.harness.callRpc("markDone", { threadId: "t1" });
+      await s.fake.harness.callRpc("dismiss", { threadId: "t1" });
       pages.length = 0;
       return { s, pages, original };
     }
@@ -2036,30 +2036,30 @@ describe("bb inbox CLI", () => {
 
   it("removes one item, then reports an unknown id", async () => {
     const s = await withItems();
-    const done = await s.fake.harness.runCli(["done", "t1"]);
+    const done = await s.fake.harness.runCli(["dismiss", "t1"]);
     expect(done).toMatchObject({
       exitCode: 0,
       stdout: "Removed t1 from the Inbox",
     });
     expect((await s.list()).map((item) => item.threadId)).toEqual(["t2"]);
 
-    const again = await s.fake.harness.runCli(["done", "t1"]);
+    const again = await s.fake.harness.runCli(["dismiss", "t1"]);
     expect(again.exitCode).not.toBe(0);
     expect(again.stderr).toContain("Thread t1 is not in the Inbox");
     expect(
-      (await s.fake.harness.runCli(["done", "nope", "--json"])).stdout,
+      (await s.fake.harness.runCli(["dismiss", "nope", "--json"])).stdout,
     ).toContain("not_found");
   });
 
   it("removes everything with --all and rejects ambiguous arguments", async () => {
     const s = await withItems();
-    const both = await s.fake.harness.runCli(["done", "t1", "--all"]);
+    const both = await s.fake.harness.runCli(["dismiss", "t1", "--all"]);
     expect(both.exitCode).not.toBe(0);
-    const neither = await s.fake.harness.runCli(["done"]);
+    const neither = await s.fake.harness.runCli(["dismiss"]);
     expect(neither.exitCode).not.toBe(0);
     expect(await s.list()).toHaveLength(2);
 
-    const all = await s.fake.harness.runCli(["done", "--all"]);
+    const all = await s.fake.harness.runCli(["dismiss", "--all"]);
     expect(all).toMatchObject({
       exitCode: 0,
       stdout: "Removed 2 items from the Inbox",
