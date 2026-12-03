@@ -17,6 +17,10 @@
 
 - Finished-turn notifications are now held while a thread has background agents running; you get one from a later finished turn once none remain (TLH wakes the thread when they finish); agent completion alone does not notify. Questions, approvals and errors are not affected by this hold.
 
+### Unread
+
+- Threads no longer turn unread when a turn ends while background agents are still running; they become unread when a later turn finishes once none remain. Background commands and workflows do not hold it, and errors still mark the thread unread. A thread whose agents end without a new turn (for example after Stop) is not marked unread.
+
 ### Thread row actions
 
 - Thread rows now show pin next to archive by default. Saved `rowActions` preferences are unchanged. To restore the old default, run `bb thread-list prefs set rowActions '["bb--core/archive"]'`.

@@ -7,6 +7,7 @@ import type {
   ThreadTurnRequestPhase,
 } from "@bb/domain";
 import type { DbQueryConnection, DbTransaction } from "../connection.js";
+import { listActiveBackgroundTaskCountsByThreadIds } from "./events.js";
 import {
   environments,
   threadRunStates,
@@ -98,10 +99,11 @@ export type WriteThreadLifecycleStateResult =
 function statusChangeNeedsAttention(args: {
   from: ThreadStatus;
   parentThreadId: string | null;
+  hasActiveBackgroundAgents: boolean;
   to: ThreadStatus;
 }): boolean {
   if (args.from === "active" && args.to === "idle") {
-    return args.parentThreadId === null;
+    return args.parentThreadId === null && !args.hasActiveBackgroundAgents;
   }
   if (args.to !== "error") {
     return false;
@@ -165,6 +167,13 @@ export function writeThreadLifecycleStateInTransaction(
     if (
       statusChangeNeedsAttention({
         from: current.status,
+        hasActiveBackgroundAgents:
+          current.status === "active" &&
+          args.next.status === "idle" &&
+          current.parentThreadId === null &&
+          (listActiveBackgroundTaskCountsByThreadIds(tx, {
+            threadIds: [args.threadId],
+          })[0]?.activeBackgroundAgentCount ?? 0) > 0,
         parentThreadId: current.parentThreadId,
         to: args.next.status,
       })

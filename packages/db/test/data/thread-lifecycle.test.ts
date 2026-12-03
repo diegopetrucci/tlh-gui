@@ -1,4 +1,13 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  LOCAL_AGENT_TASK_TYPE,
+  LOCAL_BASH_TASK_TYPE,
+  LOCAL_SUBAGENT_TASK_TYPE,
+  LOCAL_WORKFLOW_TASK_TYPE,
+  threadScope,
+  turnScope,
+} from "@bb/domain";
+import { insertEvents } from "../../src/data/events.js";
 import { eq } from "drizzle-orm";
 import type { DbTransaction } from "../../src/connection.js";
 import { noopNotifier } from "../../src/notifier.js";
@@ -157,5 +166,146 @@ describe("writeThreadLifecycleStateInTransaction", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe("background agents hold the unread bump on active->idle", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(1_000);
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    type Task = {
+      completed?: boolean;
+      taskType: string;
+    };
+
+    function runTransition(args: {
+      from: "active" | "starting";
+      parent?: boolean;
+      tasks: Task[];
+      to: "idle" | "error";
+    }) {
+      const { db, project } = setup();
+      const parentThreadId = args.parent
+        ? createThread(db, noopNotifier, {
+            projectId: project.id,
+            providerId: "codex",
+          }).id
+        : null;
+      const thread = createThread(db, noopNotifier, {
+        parentThreadId,
+        projectId: project.id,
+        providerId: "codex",
+        status: args.from,
+      });
+      let sequence = 0;
+      const item = (id: string, taskType: string, done: boolean) =>
+        JSON.stringify({
+          item: {
+            id,
+            type: "backgroundTask",
+            taskType,
+            description: "fixture task",
+            status: done ? "completed" : "pending",
+            taskStatus: done ? "completed" : "running",
+            skipTranscript: false,
+            foreground: false,
+          },
+        });
+      args.tasks.forEach((task, index) => {
+        const id = `task:${index}`;
+        insertEvents(db, noopNotifier, [
+          {
+            threadId: thread.id,
+            sequence: ++sequence,
+            scope: turnScope("turn-1"),
+            type: "item/started",
+            itemId: id,
+            itemKind: "backgroundTask",
+            parentToolCallId: null,
+            data: item(id, task.taskType, false),
+          },
+        ]);
+        if (task.completed) {
+          insertEvents(db, noopNotifier, [
+            {
+              threadId: thread.id,
+              sequence: ++sequence,
+              scope: threadScope(),
+              type: "item/backgroundTask/completed",
+              itemId: id,
+              itemKind: "backgroundTask",
+              parentToolCallId: null,
+              data: item(id, task.taskType, true),
+            },
+          ]);
+        }
+      });
+      vi.setSystemTime(Date.now() + 5_000);
+      const result = db.transaction((tx: DbTransaction) =>
+        writeThreadLifecycleStateInTransaction(tx, {
+          expectedStatus: args.from,
+          next: { ...EMPTY, status: args.to },
+          previous: EMPTY,
+          threadId: thread.id,
+        }),
+      );
+      expect(result.kind).toBe("written");
+      return { before: thread.latestAttentionAt, result };
+    }
+
+    it.each([
+      [LOCAL_SUBAGENT_TASK_TYPE],
+      [LOCAL_AGENT_TASK_TYPE],
+    ])("leaves latestAttentionAt unchanged with a pending %s", (taskType) => {
+      const { before, result } = runTransition({
+        from: "active",
+        tasks: [{ taskType }],
+        to: "idle",
+      });
+      if (result.kind !== "written") return;
+      expect(result.thread.status).toBe("idle");
+      expect(result.thread.latestAttentionAt).toBe(before);
+    });
+
+    it.each([
+      ["no tasks", []],
+      ["only completed agents", [{ taskType: LOCAL_SUBAGENT_TASK_TYPE, completed: true }]],
+      ["only a background command", [{ taskType: LOCAL_BASH_TASK_TYPE }]],
+      ["only a workflow", [{ taskType: LOCAL_WORKFLOW_TASK_TYPE }]],
+    ] as [string, Task[]][])("still bumps with %s", (_name, tasks) => {
+      const { before, result } = runTransition({
+        from: "active",
+        tasks,
+        to: "idle",
+      });
+      if (result.kind !== "written") return;
+      expect(result.thread.latestAttentionAt).not.toBe(before);
+      expect(result.thread.latestAttentionAt).not.toBeNull();
+    });
+
+    it("still bumps on error with agents running", () => {
+      const { before, result } = runTransition({
+        from: "active",
+        tasks: [{ taskType: LOCAL_SUBAGENT_TASK_TYPE }],
+        to: "error",
+      });
+      if (result.kind !== "written") return;
+      expect(result.thread.latestAttentionAt).not.toBe(before);
+    });
+
+    it("leaves child threads without a bump regardless of agents", () => {
+      const { before, result } = runTransition({
+        from: "active",
+        parent: true,
+        tasks: [],
+        to: "idle",
+      });
+      if (result.kind !== "written") return;
+      expect(result.thread.latestAttentionAt).toBe(before);
+    });
   });
 });
