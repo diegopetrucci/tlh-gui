@@ -34,7 +34,7 @@ export function createDesktopReleaseConfig(channel) {
   if (channel === "nightly") {
     return {
       appId: "com.thelastharness.gui.nightly",
-      applicationName: "tlh gui Nightly",
+      applicationName: "tlh Nightly",
       artifactName: "tlh-gui-nightly-${version}-${arch}.${ext}",
       iconFileName: "icon-nightly.png",
       // The Linux binary name must differ from stable so both channels can be
@@ -53,7 +53,7 @@ export function createDesktopReleaseConfig(channel) {
 
   return {
     appId: "com.thelastharness.gui",
-    applicationName: "tlh gui",
+    applicationName: "tlh",
     artifactName: "tlh-gui-${version}-${arch}.${ext}",
     iconFileName: "icon.png",
     linuxExecutableName: "tlh-gui",

@@ -100,7 +100,7 @@ describe("AgentStep failures and sign-in", () => {
     expect(onCancelSignIn).toHaveBeenCalledExactlyOnceWith("claude-code");
     expect(
       screen.getByText(
-        "Don't see your agent? bb picks up other ACP agents once you have them installed.",
+        "Don't see your agent? tlh picks up other ACP agents once you have them installed.",
       ),
     ).toBeTruthy();
   });

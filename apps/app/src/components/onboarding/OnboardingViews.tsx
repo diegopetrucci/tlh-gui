@@ -41,7 +41,11 @@ import {
   type AgentSignInView,
   type OnboardingStepId,
 } from "./onboarding-model";
-import bbLogoUrl from "../../../../../assets/bb-logo.svg";
+import {
+  TLH_BUILTIN_PUBLISHER_LABEL,
+  TLH_PRODUCT_NAME,
+  TLH_PRODUCT_TILE_URL,
+} from "@/lib/tlh-brand";
 
 const ONBOARDING_LIST_CLASS =
   "divide-y divide-border-hairline rounded-lg border border-border";
@@ -103,10 +107,10 @@ export function OnboardingLayout({
         )}
       >
         <img
-          src={bbLogoUrl}
-          alt="bb"
+          src={TLH_PRODUCT_TILE_URL}
+          alt={TLH_PRODUCT_NAME}
           draggable={false}
-          className="h-5 w-6 shrink-0 select-none object-contain dark:invert"
+          className="size-6 shrink-0 select-none rounded-md object-contain"
         />
         <nav
           aria-label="Setup steps"
@@ -542,8 +546,8 @@ export function AgentStep({
         </ul>
       )}
       <p className="text-xs text-muted-foreground">
-        Don't see your agent? bb picks up other ACP agents once you have them
-        installed.
+        Don't see your agent? {TLH_PRODUCT_NAME} picks up other ACP agents once
+        you have them installed.
       </p>
     </div>
   );
@@ -637,7 +641,7 @@ export function ProjectsStep({
         <p className="text-sm text-muted-foreground">
           {status.kind === "error"
             ? status.message
-            : "bb didn't find a git repo you've worked in over the last 30 days."}
+            : `${TLH_PRODUCT_NAME} didn't find a git repo you've worked in over the last 30 days.`}
         </p>
         <div className="flex items-center gap-2">
           <Button size="sm" variant="outline" onClick={onRetry}>
@@ -808,8 +812,12 @@ export function OnboardingPluginCard({
       density="compact"
       disabled={disabled}
       byline={
-        <PluginAuthorByline name="BB Official" github={null} official>
-          BB Official
+        <PluginAuthorByline
+          name={TLH_BUILTIN_PUBLISHER_LABEL}
+          github={null}
+          official
+        >
+          {TLH_BUILTIN_PUBLISHER_LABEL}
         </PluginAuthorByline>
       }
       footerAction={

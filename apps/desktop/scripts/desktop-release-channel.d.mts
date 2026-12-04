@@ -9,7 +9,7 @@ export interface DesktopUpdateMetadataFileNames {
 
 export interface DesktopReleaseConfig {
   appId: "com.thelastharness.gui" | "com.thelastharness.gui.nightly";
-  applicationName: "tlh gui" | "tlh gui Nightly";
+  applicationName: "tlh" | "tlh Nightly";
   artifactName: string;
   iconFileName: "icon.png" | "icon-nightly.png";
   linuxExecutableName: "tlh-gui" | "tlh-gui-nightly";

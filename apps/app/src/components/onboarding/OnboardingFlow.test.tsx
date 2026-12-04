@@ -514,7 +514,7 @@ describe("OnboardingFlow", () => {
 
     expect(
       await screen.findByText(
-        "Can't reach bee. Make sure bb is running there, then retry.",
+        "Can't reach bee. Make sure tlh is running there, then retry.",
       ),
     ).toBeTruthy();
     const retry = button(/^Retry$/u);
@@ -581,7 +581,7 @@ describe("OnboardingFlow", () => {
 
     expect(
       await screen.findByText(
-        "Can't reach bee. Make sure bb is running there, then retry.",
+        "Can't reach bee. Make sure tlh is running there, then retry.",
       ),
     ).toBeTruthy();
   });

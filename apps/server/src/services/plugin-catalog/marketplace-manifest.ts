@@ -40,7 +40,7 @@ export const CURATED_MARKETPLACE_V1_URL =
 export const CURATED_MARKETPLACE_V2_URL =
   "https://getbb.app/marketplace/v2/marketplace.json";
 
-export const BUILTIN_PUBLISHER_LABEL = "BB Official";
+export const BUILTIN_PUBLISHER_LABEL = "Built in";
 
 const NAME_PATTERN = /^[a-z0-9][a-z0-9-]*$/u;
 const TAG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;

@@ -78,6 +78,7 @@ import {
 } from "@/lib/bb-desktop";
 import { decodeBase64Bytes } from "@/lib/base64-bytes";
 import { copyToClipboardWithToast } from "@/lib/clipboard";
+import { TLH_PRODUCT_NAME } from "@/lib/tlh-brand";
 import { sdk } from "@/lib/sdk";
 import { formatRelativeTime } from "@/lib/relative-time";
 import { openUrlInExternalBrowser } from "@/lib/url-open-routing";
@@ -891,7 +892,7 @@ function ProjectsStepContainer({
             : reposQuery.isError
               ? {
                   kind: "error",
-                  message: "bb couldn't scan this computer for git repos.",
+                  message: `${TLH_PRODUCT_NAME} couldn't scan this computer for git repos.`,
                 }
               : { kind: "results", truncated: reposQuery.data.truncated }
         }

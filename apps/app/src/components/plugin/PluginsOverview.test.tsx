@@ -70,7 +70,7 @@ const AUTOMATIONS_PLUGIN = {
   hasSettings: false,
   provenance: "builtin",
   publisherKey: "bb-official",
-  publisherLabel: "BB Official",
+  publisherLabel: "Built in",
   isOrphanedBuiltin: false,
   sourceDisplay: "builtin · automations",
   updateState: {},
@@ -92,9 +92,9 @@ const GITHUB_CATALOG_ENTRY = {
   category: "Developer tools",
   source: "builtin:github",
   marketplace: "bb-official",
-  marketplaceDisplayName: "BB Official",
+  marketplaceDisplayName: "Built in",
   publisherKey: "bb-official",
-  publisherLabel: "BB Official",
+  publisherLabel: "Built in",
   official: true,
   author: null,
   installed: false,
@@ -309,7 +309,7 @@ describe("PluginsOverview", () => {
     render(
       <MemoryRouter
         initialEntries={[
-          "/plugins?view=installed&source=publisher%3ABB%20Official&query=Automations&category=tasks-and-workflows&sort=name&direction=desc",
+          "/plugins?view=installed&source=publisher%3ABuilt%20in&query=Automations&category=tasks-and-workflows&sort=name&direction=desc",
         ]}
       >
         <QueryClientWrapper>
@@ -436,7 +436,7 @@ describe("PluginsOverview", () => {
         icon: DOCS_CATALOG_ENTRY.icon,
         provenance: "catalog",
         publisherKey: "bb-official",
-        publisherLabel: "BB Official",
+        publisherLabel: "Built in",
         catalogEntryId: "docs",
       },
     ]);
@@ -816,7 +816,7 @@ describe("PluginsOverview", () => {
       "plugin-row-enabled-local-alpha",
       "plugin-row-inactive-local",
     ]);
-    const officialPills = screen.getAllByText("BB Official");
+    const officialPills = screen.getAllByText("Built in");
     expect(officialPills).toHaveLength(2);
     expect(screen.getAllByText("BB Community")).toHaveLength(1);
 
@@ -994,7 +994,7 @@ describe("PluginsOverview", () => {
         publisherLabel: "BB Community",
         catalogEntryId: GITHUB_CATALOG_ENTRY.entryId,
         catalogMarketplaceName: "bb-community",
-        sourceDisplay: "BB Official · GitHub",
+        sourceDisplay: "Built in · GitHub",
       },
     ]);
     const { wrapper: QueryClientWrapper } = createQueryClientTestHarness();
@@ -1008,7 +1008,7 @@ describe("PluginsOverview", () => {
       </MemoryRouter>,
     );
 
-    const official = await screen.findAllByText("BB Official");
+    const official = await screen.findAllByText("Built in");
     expect(official).toHaveLength(1);
     const community = screen.getAllByText("BB Community");
     expect(community).toHaveLength(1);

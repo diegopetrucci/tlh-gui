@@ -46,9 +46,9 @@ const MEMORY_ENTRY: PluginCatalogSearchEntry = {
   source: "builtin:memory",
   repositoryUrl: null,
   marketplace: "bb-official",
-  marketplaceDisplayName: "BB Official",
+  marketplaceDisplayName: "Built in",
   publisherKey: "bb-official",
-  publisherLabel: "BB Official",
+  publisherLabel: "Built in",
   official: true,
   author: {
     name: "BB",
@@ -218,7 +218,7 @@ describe("BrowsePluginsTab", () => {
       "Tasks & Workflows",
     ]);
     expect(screen.getAllByText("Memory")).toHaveLength(2);
-    expect(screen.queryByText("BB Official plugins")).toBeNull();
+    expect(screen.queryByText("Built in plugins")).toBeNull();
   });
 
   it("keeps the shelves mounted while a search is active", async () => {
@@ -282,7 +282,7 @@ describe("BrowsePluginsTab", () => {
       onOpenPlugin,
     );
 
-    fireEvent.click(await screen.findByRole("link", { name: "BB Official" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Built in" }));
     expect(screen.getByTestId("location").textContent).toBe(
       "/plugins?category=memory-and-context&sort=recently-added&author=11%3Abb-official%3Agithub%3Aget-bb",
     );
@@ -709,7 +709,7 @@ describe("BrowsePluginsTab", () => {
         entryId: "memory",
         pluginId: "memory",
         marketplace: "bb-official",
-        publisherLabel: "BB Official",
+        publisherLabel: "Built in",
         displayName: "Memory",
         icon: "Brain",
         iconUrl: null,

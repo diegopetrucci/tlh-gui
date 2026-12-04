@@ -2,6 +2,12 @@
 
 ## Unreleased (tlh-gui)
 
+### Branding
+
+- The app now says "tlh" and shows a tangerine tile with a white "tlh" mark: window and page titles, the launch screen, onboarding, Settings > Updates, update prompts and the sidebar update card (which now wraps so both full versions fit), the crash screen, the Windows installer wait screen and the built-in skills rows (which now show the tile and a "Ships with tlh" tooltip). Other "bb" wording stays.
+- Built-in plugins and skills are now labelled "Built in" with the tile instead of "BB Official", and the Built in author avatar no longer loads from GitHub.
+- The desktop app is now named tlh and uses the tangerine tile as its icon. A local build now produces `apps/desktop/release/mac-arm64/tlh.app` instead of `tlh gui.app`. Your data and settings stay in the same folder (the desktop app keeps using its existing profile directory), and your ports, bundle identifier and release file names stay the same.
+
 ### Upstream desktop-v0.50.1 intake
 
 - Updates now catch up to upstream desktop-v0.50.1. Rolling out needs a coordinated host daemon upgrade (protocol 264 to 268) and new database migrations (0153-0158), so back up the database first.

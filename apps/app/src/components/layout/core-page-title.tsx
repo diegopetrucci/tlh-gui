@@ -8,6 +8,7 @@ import { usePluginList } from "@/hooks/queries/plugin-settings-queries";
 import { usePluginCatalogSearch } from "@/hooks/queries/plugin-catalog-queries";
 import { projectSkillsQueryKey } from "@/hooks/queries/query-keys";
 import { sdk } from "@/lib/sdk";
+import { TLH_PRODUCT_NAME } from "@/lib/tlh-brand";
 import { fetchRegistrySkillEntry } from "@/lib/skills-registry";
 import { PERSONAL_PROJECT_ID } from "@bb/domain";
 import {
@@ -90,7 +91,7 @@ export function useCorePageTitle({
       : null;
   const trail = breadcrumbs.slice(1);
   if (shelf && trail.length === 1) trail.push({ label: shelf.label });
-  const sectionLabel = breadcrumbs[0]?.label ?? "BB";
+  const sectionLabel = breadcrumbs[0]?.label ?? TLH_PRODUCT_NAME;
   const leaf = trail.at(-1)?.label ?? sectionLabel;
   return {
     ...(trail.length === 1 ? { title: leaf } : { breadcrumbs: trail }),

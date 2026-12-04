@@ -17,7 +17,6 @@ import { PluginIcon } from "@/components/plugin/PluginIcon";
 import { useProviderCliInstallRunner } from "@/components/provider-cli/provider-cli-install";
 import { resolveReleaseUpdateVersion } from "@/components/settings/release-notes-model";
 import { ProviderIconMark } from "@/components/settings/ProviderIconMark";
-import { BbLogo } from "@/components/ui/bb-logo";
 import { SIDEBAR_FOOTER_ACTION_CLASS } from "@bb/shared-ui/sidebar-row-classes";
 import { SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar.js";
 import { useAppUpdateStatus } from "@/hooks/queries/app-update-queries";
@@ -28,6 +27,7 @@ import { useMachineAttention } from "@/hooks/useMachineAttention";
 import { useStartPluginUpdates } from "@/hooks/useStartPluginUpdates";
 import { useUpdateInventory } from "@/hooks/useUpdateInventory";
 import { getProviderIconInfo } from "@/lib/provider-icon";
+import { TLH_PRODUCT_NAME, TLH_PRODUCT_TILE_URL } from "@/lib/tlh-brand";
 import { getSettingsRoutePath } from "@/lib/route-paths";
 import {
   buildSidebarUpdateModel,
@@ -364,14 +364,21 @@ function SidebarBbUpdateSection({
   onRestart: () => void;
 }) {
   return (
-    <section aria-label="bb update">
-      <div className="flex items-center gap-1.5 max-md:pointer-coarse:gap-2">
-        <BbLogo className={UPDATE_CARD_ICON_CLASS} />
+    <section aria-label={`${TLH_PRODUCT_NAME} update`}>
+      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 max-md:pointer-coarse:gap-x-2">
+        <img
+          src={TLH_PRODUCT_TILE_URL}
+          alt=""
+          aria-hidden="true"
+          className={cn(UPDATE_CARD_ICON_CLASS, "shrink-0")}
+        />
         <span className="text-sm font-medium max-md:pointer-coarse:text-base">
-          {bb.version === null ? "bb update" : `bb ${bb.version}`}
+          {bb.version === null
+            ? `${TLH_PRODUCT_NAME} update`
+            : `${TLH_PRODUCT_NAME} ${bb.version}`}
         </span>
         {bb.currentVersion === null || bb.version === null ? null : (
-          <span className="truncate font-mono text-muted-foreground">
+          <span className="font-mono text-muted-foreground">
             from {bb.currentVersion}
           </span>
         )}
@@ -389,7 +396,7 @@ function SidebarBbUpdateSection({
             ? "Restarting into the update…"
             : bb.installsWhenIdle
               ? "Installs itself when you're idle"
-              : "Installs when bb restarts"}
+              : `Installs when ${TLH_PRODUCT_NAME} restarts`}
         </span>
         {bb.restartLabel === null || bb.restarting ? null : (
           <button

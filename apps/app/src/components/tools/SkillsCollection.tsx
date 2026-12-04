@@ -18,7 +18,11 @@ import {
   ResourceSortMenu,
   ResourceToolbar,
 } from "@bb/shared-ui/resource-list";
-import { BbLogo } from "@/components/ui/bb-logo";
+import {
+  TLH_BUILTIN_PUBLISHER_LABEL,
+  TLH_PRODUCT_NAME,
+  TLH_PRODUCT_TILE_URL,
+} from "@/lib/tlh-brand";
 import {
   ConfirmDeleteDialog,
   ConfirmDeleteDialogContent,
@@ -48,7 +52,29 @@ const RESOURCE_SKILL_SOURCE_FILTERS: readonly ResourceSkillSourceFilter[] = [
 const SOURCE_FILTER_OPTIONS = RESOURCE_SKILL_SOURCE_FILTERS.map((source) => ({
   id: source,
   label: skillSourceFilterLabel(source),
+  leading:
+    source === "bb-official" ? <TlhTile className="size-4" /> : undefined,
 }));
+
+function TlhTile({ className }: { className: string }) {
+  return (
+    <img
+      src={TLH_PRODUCT_TILE_URL}
+      alt=""
+      aria-hidden="true"
+      className={`${className} shrink-0 object-contain`}
+    />
+  );
+}
+
+function BuiltinSkillTooltip() {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <TlhTile className="size-3.5" />
+      <span>Ships with {TLH_PRODUCT_NAME}</span>
+    </span>
+  );
+}
 
 function providerLabel(
   provider: SkillProvider | null,
@@ -78,7 +104,7 @@ function skillSourceFilterId(skill: SkillSummary): ResourceSkillSourceFilter {
 function skillSourceFilterLabel(source: ResourceSkillSourceFilter): string {
   switch (source) {
     case "bb-official":
-      return "BB Official";
+      return TLH_BUILTIN_PUBLISHER_LABEL;
     case "included":
       return "Included in plugin";
     case "user":
@@ -144,7 +170,7 @@ export function SkillProvenanceTooltip({
         className="flex size-3.5 shrink-0 items-center justify-center"
       >
         {providerId === null ? (
-          <BbLogo className="size-3.5 brightness-0 invert" />
+          <TlhTile className="size-3.5" />
         ) : (
           <ProviderLogo
             providerId={providerId}
@@ -174,7 +200,14 @@ function SkillLeading({
       />
     );
   }
-  return <BbLogo className="size-6" />;
+  return (
+    <img
+      src={TLH_PRODUCT_TILE_URL}
+      alt=""
+      aria-hidden="true"
+      className="size-6 shrink-0 object-contain"
+    />
+  );
 }
 
 function skillDescription(
@@ -280,7 +313,11 @@ function SkillRow({
         title={skill.name}
         titleMeta={
           skill.scope === "bb-builtin" ? (
-            <ProvenancePill label="BB Official" />
+            <ProvenancePill
+              label={TLH_BUILTIN_PUBLISHER_LABEL}
+              tooltip={<BuiltinSkillTooltip />}
+              accessibleLabel={`${skill.name} is ${TLH_BUILTIN_PUBLISHER_LABEL}`}
+            />
           ) : skill.scope === "plugin" ? (
             <ProvenancePill
               label="Included"
@@ -389,7 +426,7 @@ export function SkillsOverview({
       label: providerFilterLabel(provider, providerRoster),
       leading:
         provider === "bb" ? (
-          <BbLogo className="size-4" />
+          <TlhTile className="size-4" />
         ) : (
           <ProviderLogo
             providerId={provider}
@@ -694,9 +731,9 @@ export function SkillDetailDialogView({
       titleBadge={
         skill.scope === "bb-builtin"
           ? {
-              label: "BB Official",
-              tooltip: "Ships with bb",
-              accessibleLabel: `${skill.name} is BB Official`,
+              label: TLH_BUILTIN_PUBLISHER_LABEL,
+              tooltip: <BuiltinSkillTooltip />,
+              accessibleLabel: `${skill.name} is ${TLH_BUILTIN_PUBLISHER_LABEL}`,
             }
           : bundledPluginName !== null
             ? {

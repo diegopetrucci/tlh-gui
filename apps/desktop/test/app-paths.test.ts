@@ -4,6 +4,7 @@ import {
   resolveDesktopBridgePath,
   resolveDesktopIconPath,
   resolveDesktopMachineInstallerPath,
+  resolveDesktopUserDataPath,
   type DesktopPathContext,
 } from "../src/app-paths.js";
 
@@ -50,9 +51,9 @@ describe("desktop app paths", () => {
 
   it("uses the release-specific icon inside packaged apps", () => {
     const paths: DesktopPathContext = {
-      appPath: "/Applications/tlh gui Nightly.app/Contents/Resources/app.asar",
+      appPath: "/Applications/tlh Nightly.app/Contents/Resources/app.asar",
       isPackaged: true,
-      resourcesPath: "/Applications/tlh gui Nightly.app/Contents/Resources",
+      resourcesPath: "/Applications/tlh Nightly.app/Contents/Resources",
     };
 
     expect(
@@ -63,7 +64,7 @@ describe("desktop app paths", () => {
       }),
     ).toBe(
       normalize(
-        "/Applications/tlh gui Nightly.app/Contents/Resources/app.asar/assets/icon-nightly.png",
+        "/Applications/tlh Nightly.app/Contents/Resources/app.asar/assets/icon-nightly.png",
       ),
     );
   });
@@ -82,5 +83,39 @@ describe("desktop app paths", () => {
         paths,
       }),
     ).toBe(normalize("/checkout/apps/desktop/assets/icon-dev.png"));
+  });
+
+  it("pins packaged userData to the pre-rename directories", () => {
+    const base = {
+      appDataPath: "/data",
+      isPackaged: true,
+      userDataDirSwitch: "",
+    };
+
+    expect(resolveDesktopUserDataPath({ ...base, channel: "latest" })).toBe(
+      normalize("/data/tlh gui"),
+    );
+    expect(resolveDesktopUserDataPath({ ...base, channel: "nightly" })).toBe(
+      normalize("/data/tlh gui Nightly"),
+    );
+  });
+
+  it("leaves userData alone for dev builds and explicit switches", () => {
+    expect(
+      resolveDesktopUserDataPath({
+        appDataPath: "/data",
+        channel: "latest",
+        isPackaged: false,
+        userDataDirSwitch: "",
+      }),
+    ).toBeNull();
+    expect(
+      resolveDesktopUserDataPath({
+        appDataPath: "/data",
+        channel: "latest",
+        isPackaged: true,
+        userDataDirSwitch: "/custom",
+      }),
+    ).toBeNull();
   });
 });

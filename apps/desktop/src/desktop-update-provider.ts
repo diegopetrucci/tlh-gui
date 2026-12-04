@@ -7,7 +7,7 @@ type DesktopReleaseChannel = "latest" | "nightly";
 
 interface DesktopReleaseInfo {
   appId: "com.thelastharness.gui" | "com.thelastharness.gui.nightly";
-  applicationName: "tlh gui" | "tlh gui Nightly";
+  applicationName: "tlh" | "tlh Nightly";
   channel: DesktopReleaseChannel;
   iconFileName: "icon.png" | "icon-nightly.png";
   releaseTag: "desktop-latest" | "desktop-nightly";
@@ -24,7 +24,7 @@ export function createDesktopReleaseInfo(
     appId: nightly
       ? "com.thelastharness.gui.nightly"
       : "com.thelastharness.gui",
-    applicationName: nightly ? "tlh gui Nightly" : "tlh gui",
+    applicationName: nightly ? "tlh Nightly" : "tlh",
     channel,
     iconFileName: nightly ? "icon-nightly.png" : "icon.png",
     releaseTag,

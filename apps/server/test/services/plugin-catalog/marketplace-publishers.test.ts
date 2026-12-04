@@ -43,7 +43,7 @@ describe("marketplace publisher labels", () => {
 
   it("refuses a reserved label to a marketplace that is not BB's", () => {
     const labels = publisherLabels([
-      { marketplaceName: "acme", displayName: "BB Official" },
+      { marketplaceName: "acme", displayName: "Built in" },
     ]);
 
     expect(
@@ -68,7 +68,7 @@ describe("marketplace publisher labels", () => {
     ).toBe("BB Community");
   });
 
-  it("keeps a store-installed bundled plugin on BB Official", () => {
+  it("keeps a store-installed bundled plugin on Built in", () => {
     const labels = publisherLabels([
       { marketplaceName: "bb-community", displayName: "BB Community" },
     ]);
@@ -80,10 +80,10 @@ describe("marketplace publisher labels", () => {
         catalogMarketplaceName: "bb-community",
         labels,
       }),
-    ).toBe("BB Official");
+    ).toBe("Built in");
   });
 
-  it("badges bundled plugins BB Official and user installs not at all", () => {
+  it("badges bundled plugins Built in and user installs not at all", () => {
     const labels = publisherLabels([]);
 
     expect(
@@ -93,7 +93,7 @@ describe("marketplace publisher labels", () => {
         catalogMarketplaceName: null,
         labels,
       }),
-    ).toBe("BB Official");
+    ).toBe("Built in");
     expect(
       pluginPublisherLabel({
         sourceKind: "git",
@@ -104,7 +104,7 @@ describe("marketplace publisher labels", () => {
     ).toBeNull();
   });
 
-  it("does not reuse BB Official for the marketplace bb curates", () => {
+  it("does not reuse Built in for the marketplace bb curates", () => {
     expect(BUNDLED_CURATED_MARKETPLACE.displayName).toBe("BB Community");
   });
 });

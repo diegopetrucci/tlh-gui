@@ -9,6 +9,7 @@ import type { PluginCatalogSearchEntry } from "@/hooks/queries/plugin-catalog-qu
 import { PluginAuthorAvatar } from "./PluginAuthorAvatar";
 import { PluginAuthorLink } from "./PluginAuthorLink";
 import { pluginAuthorGithub } from "./plugin-marketplace-author";
+import { TLH_BUILTIN_PUBLISHER_LABEL } from "@/lib/tlh-brand";
 
 export function PluginCardGrid({ children }: { children: ReactNode }) {
   return (
@@ -109,7 +110,7 @@ interface PluginCardAuthorProps {
 
 function pluginCardAuthorName(entry: PluginCardAuthorProps["entry"]): string {
   return entry.marketplace === "bb-official"
-    ? "BB Official"
+    ? TLH_BUILTIN_PUBLISHER_LABEL
     : (entry.author?.name ?? entry.publisherLabel);
 }
 
