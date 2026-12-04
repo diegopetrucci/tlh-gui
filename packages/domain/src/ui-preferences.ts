@@ -122,8 +122,8 @@ export const uiPreferenceDefinitions = {
   ),
   "sidebar.hiddenFooterItems": defineUiPreference(
     uiPreferenceStringListSchema,
-    [],
-    "Sidebar footer actions moved into the More menu.",
+    ["plugin:bb--provider-usage/usage"],
+    "Sidebar footer actions moved into the More menu. Provider usage starts there; only a saved list changes it.",
   ),
   "sidebar.pluginPanelOrder": defineUiPreference(
     uiPreferenceStringListSchema,

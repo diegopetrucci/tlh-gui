@@ -192,6 +192,7 @@ it("keeps unsupported API and mutation requests out of the SPA fallback", async 
 
 it("isolates automatic sidebar preference writes by client and validates revisions and values", async () => {
   const key = "sidebar.hiddenFooterItems";
+  const defaultValue = ["plugin:bb--provider-usage/usage"];
   const firstClient = {
     "cf-connecting-ip": "192.0.2.1",
     "content-type": "application/json",
@@ -202,7 +203,7 @@ it("isolates automatic sidebar preference writes by client and validates revisio
     await fetch(preferencesUrl, { headers: firstClient })
   ).json();
   expect(initial).toMatchObject({
-    preferences: { [key]: { revision: 0, value: [] } },
+    preferences: { [key]: { revision: 0, value: defaultValue } },
   });
   const write = (expectedRevision: number, value: unknown) =>
     fetch(`${preferencesUrl}/${key}`, {
@@ -227,7 +228,7 @@ it("isolates automatic sidebar preference writes by client and validates revisio
     await fetch(preferencesUrl, { headers: secondClient })
   ).json();
   expect(other).toMatchObject({
-    preferences: { [key]: { revision: 0, value: [] } },
+    preferences: { [key]: { revision: 0, value: defaultValue } },
   });
   expect((await write(0, [])).status).toBe(409);
   expect((await write(1, "invalid")).status).toBe(400);

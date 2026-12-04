@@ -979,7 +979,7 @@ list|get|set|reset` or `sdk.system.uiPreferences` (see
 | `sidebar.pluginPanelOrder`    | Navigation destination order                                                                                                                              |
 | `sidebar.visiblePluginPanels` | Navigation destinations shown, or `null` (default) for every destination except Plugins, Skills and Automations, which start hidden                       |
 | `sidebar.footerOrder`         | Footer action order                                                                                                                                       |
-| `sidebar.hiddenFooterItems`   | Footer actions moved into More                                                                                                                            |
+| `sidebar.hiddenFooterItems`   | Footer actions moved into More; defaults to `["plugin:bb--provider-usage/usage"]`, so Provider usage starts in More until a list is saved                 |
 | `threadContextCard.pinned`    | `true` (default) keeps a thread pane's thread context card open beside the transcript when the pane is wide enough; `false` opens it only from the header |
 | `infoPanel.collapsedSections` | Collapsed thread Info panel sections (`commits`, `uncommittedChanges`, `childThreads`, `forks`, `threadStorage`, or `<pluginId>/<sectionId>`)             |
 

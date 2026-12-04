@@ -20,3 +20,21 @@ describe("sidebar.organizationMode", () => {
     }
   });
 });
+
+describe("sidebar.hiddenFooterItems", () => {
+  it("moves Provider usage into More when nothing is stored", () => {
+    expect(getUiPreferenceDefault("sidebar.hiddenFooterItems")).toEqual([
+      "plugin:bb--provider-usage/usage",
+    ]);
+    expect(defaultUiPreferences["sidebar.hiddenFooterItems"]).toEqual([
+      "plugin:bb--provider-usage/usage",
+    ]);
+  });
+
+  it("accepts a saved empty list", () => {
+    expect(parseUiPreferenceValue("sidebar.hiddenFooterItems", [])).toEqual({
+      success: true,
+      value: [],
+    });
+  });
+});

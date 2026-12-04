@@ -516,6 +516,50 @@ describe("PluginSidebarFooterItems", () => {
     expect(screen.queryByText("First content")).toBeNull();
   });
 
+  it("starts Provider usage in More while other footer items stay, and respects a saved list", async () => {
+    const definition = definePluginApp((app) => {
+      app.experimental_sidebarFooter.register({
+        kind: "disclosure",
+        id: "usage",
+        label: "Provider usage",
+        icon: "ChartColumn",
+        component: () => <p>Usage detail</p>,
+      });
+      app.experimental_sidebarFooter.register({
+        kind: "action",
+        id: "other",
+        label: "Other action",
+        icon: "Zap",
+        onActivate: vi.fn(),
+      });
+    });
+    setPluginSlotRegistrations(
+      "bb--provider-usage",
+      collectPluginAppRegistrations(definition),
+    );
+    const store = createStore();
+    act(() => store.set(sidebarFooterCapacityAtom, 5));
+    renderWithProviders(<FooterHarness />, store);
+    expect(screen.queryByRole("button", { name: "Provider usage" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Other action" })).toBeDefined();
+    fireEvent.pointerDown(
+      screen.getByRole("button", { name: "More footer actions" }),
+      { button: 0, ctrlKey: false, pointerType: "mouse" },
+    );
+    expect(
+      await screen.findByRole("menuitem", { name: "Provider usage" }),
+    ).toBeDefined();
+    cleanup();
+
+    const savedStore = createStore();
+    savedStore.set(sidebarFooterHiddenAtom, []);
+    act(() => savedStore.set(sidebarFooterCapacityAtom, 5));
+    renderWithProviders(<FooterHarness />, savedStore);
+    expect(
+      screen.getByRole("button", { name: "Provider usage" }),
+    ).toBeDefined();
+  });
+
   it("moves an open disclosure into More, still opens it there, and restores it through appearance settings", async () => {
     const definition = definePluginApp((app) => {
       app.experimental_sidebarFooter.register({
@@ -531,6 +575,7 @@ describe("PluginSidebarFooterItems", () => {
       collectPluginAppRegistrations(definition),
     );
     const store = createStore();
+    store.set(sidebarFooterHiddenAtom, []);
     const onCustomize = vi.fn();
     renderWithProviders(
       <>
