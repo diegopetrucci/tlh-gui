@@ -38,6 +38,7 @@
 - The navigation rail now starts without Plugins, Skills and Automations. They stay in More > Customize navigation, unchecked; check one to show it again. A hidden list you already saved is kept. Search threads stays visible.
 - The thread list now opens grouped By project instead of Custom, including on installs that already ran the one-time preference copy. A saved organization choice is kept. To go back, pick Custom in the sidebar or run `bb thread-list prefs set organizationMode chronological`.
 - Provider usage now starts in the sidebar footer's More menu instead of the footer row, because tlh reports no usage. Move it back with Settings > Appearance > Sidebar footer or the footer's right-click menu. A footer list you already saved is kept.
+- Sidebar groups now show their first five rows and a Show N more row that opens the rest (Show less closes it). This covers projects and machines in By project and By machine. The selected thread and a row being renamed stay visible past the fifth row, the Show more row shows the hidden rows' activity, and the expansion resets when the app reloads. Custom mode, Pinned and the More menus still show every row.
 
 ### Onboarding
 

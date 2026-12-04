@@ -23,6 +23,7 @@ import {
 import type { SectionThreadDndState } from "../dnd/useSectionThreadDnd.js";
 import type { ProjectThreadListState } from "./ProjectRow.js";
 import { buildPinnedSidebarState } from "../model/pinned-sidebar-threads.js";
+import { buildProjectThreadGroups } from "../model/project-thread-groups.js";
 import { buildSidebarEntitySectionId } from "../model/sidebar-section-order.js";
 import {
   makeSidebarEnvironment,
@@ -42,6 +43,7 @@ const {
   ChronologicalSectionThreadSections,
   ProjectRow,
   PinnedEnvironmentThreadGroupRow,
+  ProjectThreadTree,
   ThreadTreeNodeRow,
 } = await import("./ProjectRow.js");
 const { ThreadCreationPlacementScope } =
@@ -1236,4 +1238,306 @@ describe("environment creation placement", () => {
       ]);
     },
   );
+});
+
+function makeProjectThreads(count: number): SidebarThread[] {
+  return Array.from({ length: count }, (_unused, index) =>
+    makeThread({
+      id: `thr_${index + 1}`,
+      title: `Thread ${index + 1}`,
+      titleFallback: `Thread ${index + 1}`,
+    }),
+  );
+}
+
+function limitedProjectRow({
+  threads,
+  selectedThreadId,
+}: {
+  threads: readonly SidebarThread[];
+  selectedThreadId?: string;
+}) {
+  return (
+    <ProjectRow
+      project={makeSidebarProject()}
+      threadListState={{ status: "ready", threads: [...threads] }}
+      selectedThreadId={selectedThreadId}
+      isActive={false}
+      isCollapsed={false}
+      compareThreads={() => 0}
+      collapsedThreadIds={new Set()}
+      collapsedEnvironmentIds={new Set()}
+      onToggleProjectCollapsed={vi.fn()}
+      onToggleThreadCollapsed={vi.fn()}
+      onToggleEnvironmentCollapsed={vi.fn()}
+    />
+  );
+}
+
+function renderLimitedProjectRow({
+  threads,
+  selectedThreadId,
+  store = createStore(),
+}: {
+  threads: readonly SidebarThread[];
+  selectedThreadId?: string;
+  store?: ReturnType<typeof createStore>;
+}) {
+  store.set(sidebarOrganizationModeAtom, "project");
+  const result = renderTree(limitedProjectRow({ threads, selectedThreadId }), {
+    threads: [...threads],
+    store,
+  });
+  const rerenderThreads = (nextThreads: readonly SidebarThread[]) => {
+    result.lifecycle.rerender(
+      <Harness store={store}>
+        {limitedProjectRow({ threads: nextThreads, selectedThreadId })}
+      </Harness>,
+    );
+  };
+  return { ...result, store, rerenderThreads };
+}
+
+function renderedThreadIds(): string[] {
+  return Array.from(
+    document.querySelectorAll("[data-sidebar-thread-id]"),
+    (element) => element.getAttribute("data-sidebar-thread-id") ?? "",
+  );
+}
+
+function toggleRow(): HTMLElement {
+  const element = document.querySelector<HTMLElement>(
+    "[data-sidebar-group-row-limit-toggle]",
+  );
+  expect(element).toBeInstanceOf(HTMLElement);
+  if (element === null) throw new Error("Expected a row limit toggle");
+  return element;
+}
+
+function toggleRowIndicators(): Array<string | null> {
+  return Array.from(
+    toggleRow().querySelectorAll("[data-thread-status-glyph]"),
+    (glyph) => glyph.getAttribute("data-thread-status-glyph"),
+  );
+}
+
+describe("ProjectRow sidebar group row limit", () => {
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  it("renders every project thread when the tree has no row limit key", () => {
+    const threads = makeProjectThreads(8);
+    renderTree(
+      <ProjectThreadTree
+        rootItems={buildProjectThreadGroups(threads, () => 0, true)}
+        threadListState={{ status: "ready", threads }}
+        compareThreads={() => 0}
+        collapsedThreadIds={new Set()}
+        collapsedEnvironmentIds={new Set()}
+        onToggleThreadCollapsed={vi.fn()}
+        onToggleEnvironmentCollapsed={vi.fn()}
+      />,
+      { threads },
+    );
+
+    expect(renderedThreadIds()).toHaveLength(8);
+    expect(
+      document.querySelector("[data-sidebar-group-row-limit-toggle]"),
+    ).toBeNull();
+  });
+
+  it("renders every project thread without a toggle at the limit", () => {
+    renderLimitedProjectRow({ threads: makeProjectThreads(5) });
+
+    expect(renderedThreadIds()).toEqual([
+      "thr_1",
+      "thr_2",
+      "thr_3",
+      "thr_4",
+      "thr_5",
+    ]);
+    expect(screen.queryByText("Show 3 more")).toBeNull();
+    expect(
+      document.querySelector("[data-sidebar-group-row-limit-toggle]"),
+    ).toBeNull();
+  });
+
+  it("shows five project threads and a show more toggle past the limit", () => {
+    renderLimitedProjectRow({ threads: makeProjectThreads(8) });
+
+    expect(renderedThreadIds()).toEqual([
+      "thr_1",
+      "thr_2",
+      "thr_3",
+      "thr_4",
+      "thr_5",
+    ]);
+    const toggle = screen.getByRole("button", { name: "Show 3 more" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    const firstRow = document
+      .querySelector('[data-sidebar-thread-id="thr_1"]')
+      ?.closest<HTMLElement>("[data-sidebar-rename-row]");
+    expect(toggleRow().style.paddingLeft).toBe(firstRow?.style.paddingLeft);
+    expect(
+      toggleRow().closest("[data-sidebar-sticky-section]")?.lastElementChild,
+    ).toBe(toggleRow());
+  });
+
+  it("expands and collapses the project threads with the toggle", () => {
+    renderLimitedProjectRow({ threads: makeProjectThreads(8) });
+
+    fireEvent.click(screen.getByRole("button", { name: "Show 3 more" }));
+
+    expect(renderedThreadIds()).toEqual([
+      "thr_1",
+      "thr_2",
+      "thr_3",
+      "thr_4",
+      "thr_5",
+      "thr_6",
+      "thr_7",
+      "thr_8",
+    ]);
+    const expandedToggle = screen.getByRole("button", { name: "Show less" });
+    expect(expandedToggle.getAttribute("aria-expanded")).toBe("true");
+
+    fireEvent.click(expandedToggle);
+
+    expect(renderedThreadIds()).toEqual([
+      "thr_1",
+      "thr_2",
+      "thr_3",
+      "thr_4",
+      "thr_5",
+    ]);
+    expect(
+      screen
+        .getByRole("button", { name: "Show 3 more" })
+        .getAttribute("aria-expanded"),
+    ).toBe("false");
+  });
+
+  it("keeps the expanded project open across a remount", () => {
+    const store = createStore();
+    const threads = makeProjectThreads(8);
+    const first = renderLimitedProjectRow({ threads, store });
+
+    fireEvent.click(screen.getByRole("button", { name: "Show 3 more" }));
+    first.lifecycle.unmount();
+
+    renderLimitedProjectRow({ threads, store });
+
+    expect(screen.getByRole("button", { name: "Show less" })).not.toBeNull();
+    expect(renderedThreadIds()).toEqual([
+      "thr_1",
+      "thr_2",
+      "thr_3",
+      "thr_4",
+      "thr_5",
+      "thr_6",
+      "thr_7",
+      "thr_8",
+    ]);
+  });
+
+  it("rolls up hidden activity onto the collapsed toggle only", () => {
+    const threads = makeProjectThreads(8).map((thread) =>
+      thread.id === "thr_7"
+        ? {
+            ...thread,
+            activity: {
+              workflows: 0,
+              backgroundAgents: 0,
+              backgroundCommands: 0,
+              planMode: 1,
+            },
+          }
+        : thread,
+    );
+    renderLimitedProjectRow({ threads });
+
+    expect(toggleRowIndicators()).toEqual(["plan-mode"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Show 3 more" }));
+
+    expect(renderedIndicators()).toEqual(["plan-mode"]);
+    expect(toggleRowIndicators()).toEqual([]);
+  });
+
+  it("keeps the selected project thread visible while collapsed", () => {
+    renderLimitedProjectRow({
+      threads: makeProjectThreads(8),
+      selectedThreadId: "thr_7",
+    });
+
+    expect(renderedThreadIds()).toEqual([
+      "thr_1",
+      "thr_2",
+      "thr_3",
+      "thr_4",
+      "thr_5",
+      "thr_7",
+    ]);
+    expect(
+      screen
+        .getByRole("button", { name: "Show 2 more" })
+        .getAttribute("aria-expanded"),
+    ).toBe("false");
+  });
+
+  it("keeps the row being renamed visible when it drops past the limit", async () => {
+    const threads = makeProjectThreads(8);
+    const { rerenderThreads } = renderLimitedProjectRow({ threads });
+
+    fireEvent.doubleClick(screen.getByText("Thread 5"));
+    const input = await screen.findByRole("textbox", { name: "Thread name" });
+    fireEvent.change(input, { target: { value: "Thread 5 renamed" } });
+
+    rerenderThreads([
+      threads[0],
+      threads[1],
+      threads[2],
+      threads[3],
+      threads[5],
+      threads[4],
+      threads[6],
+      threads[7],
+    ]);
+
+    expect(renderedThreadIds()).toEqual([
+      "thr_1",
+      "thr_2",
+      "thr_3",
+      "thr_4",
+      "thr_6",
+      "thr_5",
+    ]);
+    expect(screen.getByRole("textbox", { name: "Thread name" })).toBe(input);
+    expect(input).toHaveProperty("value", "Thread 5 renamed");
+    expect(
+      screen
+        .getByRole("button", { name: "Show 2 more" })
+        .getAttribute("aria-expanded"),
+    ).toBe("false");
+
+    fireEvent.keyDown(input, { key: "Escape" });
+
+    await waitFor(() =>
+      expect(screen.queryByRole("textbox", { name: "Thread name" })).toBeNull(),
+    );
+    expect(renderedThreadIds()).toEqual([
+      "thr_1",
+      "thr_2",
+      "thr_3",
+      "thr_4",
+      "thr_6",
+    ]);
+    expect(
+      screen
+        .getByRole("button", { name: "Show 3 more" })
+        .getAttribute("aria-expanded"),
+    ).toBe("false");
+  });
 });
