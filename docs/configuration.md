@@ -1485,7 +1485,7 @@ row's Customize actions, or `bb thread-list prefs get|set|reset <key>`
 
 | Key                   | Default                                | Values                                                                                                                                      |
 | --------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `organizationMode`    | `chronological`                        | `project`, `chronological` (Custom), or `machine`                                                                                           |
+| `organizationMode`    | `project`                              | `project`, `chronological` (Custom), or `machine`                                                                                           |
 | `environmentGrouping` | `auto`                                 | `true` collapses sibling threads sharing a worktree into one row, `false` never does, `auto` groups except in `chronological`               |
 | `groupByReadStatus`   | `false`                                | Lists unread threads above the rest; exclusive with environment grouping                                                                    |
 | `chronologicalSort`   | `updated`                              | Sort field for `chronological`                                                                                                              |

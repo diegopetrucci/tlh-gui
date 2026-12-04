@@ -77,8 +77,8 @@ function defineUiPreference<Schema extends z.ZodTypeAny>(
 export const uiPreferenceDefinitions = {
   "sidebar.organizationMode": defineUiPreference(
     sidebarOrganizationModeSchema,
-    "chronological",
-    "How the sidebar groups threads: by project, Custom (chronological), or by machine. New installations default to Custom; migrated installations with existing work or preferences fall back to By project.",
+    "project",
+    "How the sidebar groups threads: by project, Custom (chronological), or by machine. New installations group threads by project, and installations with existing work or preferences fall back to By project; only a saved choice changes it.",
   ),
   "sidebar.threadGrouping.environment": defineUiPreference(
     sidebarThreadGroupingSchema,

@@ -22,6 +22,10 @@
 
 - Threads no longer turn unread when a turn ends while background agents are still running; they become unread when a later turn finishes once none remain. Background commands and workflows do not hold it, and errors still mark the thread unread. A thread whose agents end without a new turn (for example after Stop) is not marked unread.
 
+### Sidebar
+
+- The thread list now opens grouped By project instead of Custom, including on installs that already ran the one-time preference copy. A saved organization choice is kept. To go back, pick Custom in the sidebar or run `bb thread-list prefs set organizationMode chronological`.
+
 ### Thread row actions
 
 - Thread rows now show pin next to archive by default. Saved `rowActions` preferences are unchanged. To restore the old default, run `bb thread-list prefs set rowActions '["bb--core/archive"]'`.
