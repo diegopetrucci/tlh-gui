@@ -1901,7 +1901,7 @@ describe("migrate", () => {
         streamerMode: false,
         allowFastServiceTier: true,
         telemetryEnabled: true,
-        managedBranchPrefix: "bb/",
+        managedBranchPrefix: "tlh/",
         idleProviderSessionTimeoutMinutes: 30,
         onboardingCompletedAt: "2026-08-01T00:00:00.000Z",
         earlyAdopter: false,

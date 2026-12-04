@@ -132,9 +132,9 @@ General. Machine-related keys (`machineServerUrl`, `defaultMachineAccess`,
   including explicit requests for any other tier (fast, Codex ultrafast), saved
   project defaults, automations, and messages queued before the change. Project
   defaults saved while it was off retain the default tier.
-- `managedBranchPrefix` (default `bb/`, at most 64 characters) prefixes every
+- `managedBranchPrefix` (default `tlh/`, at most 64 characters) prefixes every
   branch bb creates for a worktree or a new checkout branch: the default gives
-  `bb/fix-login-flow-thr_ab12cd34ef`, `sawyer/wt-` gives
+  `tlh/fix-login-flow-thr_ab12cd34ef`, `sawyer/wt-` gives
   `sawyer/wt-fix-login-flow-thr_ab12cd34ef`, and an empty value gives no
   prefix. bb rejects a prefix that cannot start a valid git branch name.
   Existing branches keep their names.

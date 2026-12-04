@@ -14,6 +14,10 @@
 - Interrupted threads now resume after a restart by default. To turn it off, run `bb settings general resumeThreadsAfterRestart false`. An explicit off setting you already saved is kept.
 - Automatic updates (opt-in, off by default) now wait while a TLH detached background run is active, instead of updating mid-run. Manual updates are unchanged.
 
+### Git
+
+- New worktree branches now start with `tlh/` instead of `bb/` (for example `tlh/fix-login-flow-thr_ab12cd34ef`). Existing branches and worktrees keep their names. An install that already saved a General setting keeps `bb/`; to switch, go to Settings > General > Git > New branch prefix, or run `bb settings general managedBranchPrefix tlh/`.
+
 ### Inbox
 
 - New bundled Inbox plugin: a locked row at the top of the thread list, and a page, collect finished and failed threads that are still unread within about 2 seconds of finishing (a thread you were watching is not added), and questions that are still pending (read or not), with a short summary. They leave when you reply, answer, archive, delete or dismiss them. Use `bb inbox list|dismiss|open`, and see the `inbox` skill.
