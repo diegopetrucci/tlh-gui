@@ -133,7 +133,7 @@ export const uiPreferenceDefinitions = {
   "sidebar.visiblePluginPanels": defineUiPreference(
     uiPreferenceStringListSchema.nullable(),
     null,
-    "Sidebar navigation destinations shown; null shows every destination.",
+    "Sidebar navigation destinations shown; null shows every destination except Plugins, Skills and Automations, which start hidden.",
   ),
   "sidebar.navigationProvider": defineUiPreference(
     uiPreferenceStringSchema.transform((value) =>

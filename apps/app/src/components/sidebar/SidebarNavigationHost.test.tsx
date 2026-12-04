@@ -17,6 +17,7 @@ import { collectPluginAppRegistrations } from "@get-bb/plugin-sdk/internal/plugi
 import { CompactViewportOverrideProvider } from "@bb/shared-ui/hooks/use-compact-viewport";
 import { TooltipProvider } from "@bb/shared-ui/tooltip";
 import { resetAllCrashedPluginSlotsForTest } from "@/components/plugin/PluginSlotMount";
+import { pluginNavVisiblePanelKeysAtom } from "@/components/plugin/pluginNavSidebarAtoms";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import {
   markPluginFrontendsSettled,
@@ -67,6 +68,7 @@ vi.mock("@/components/ui/app-toast", () => ({
 
 const useNavigation =
   pluginSdkAppImplementation.experimental_useSidebarNavigation;
+const PLUGINS_AND_SKILLS_KEYS = ["__bb__/extensions", "__bb__/skills"];
 const THREAD_PATH = getThreadRoutePath({
   projectId: "proj_one",
   threadId: "thr_one",
@@ -148,10 +150,14 @@ function renderHost(
     splitEnabled?: boolean;
     compact?: boolean;
     store?: ReturnType<typeof createStore>;
+    visibleKeys?: string[];
   } = {},
 ) {
   const store = options.store ?? createStore();
   store.set(sidebarNavigationProviderAtom, preference);
+  if (options.visibleKeys) {
+    store.set(pluginNavVisiblePanelKeysAtom, options.visibleKeys);
+  }
   return render(
     <Provider store={store}>
       <MemoryRouter initialEntries={[THREAD_PATH]}>
@@ -208,7 +214,7 @@ describe("sidebar navigation providers", () => {
         ["Skills", "/skills", { ctrlKey: true }],
       ])("opens %s (%s) in a browser tab with %j", (label, path, modifier) => {
         const open = vi.spyOn(window, "open").mockReturnValue(null);
-        renderHost(layout);
+        renderHost(layout, { visibleKeys: PLUGINS_AND_SKILLS_KEYS });
 
         fireEvent.click(screen.getByRole("button", { name: label }), modifier);
 
@@ -244,7 +250,7 @@ describe("sidebar navigation providers", () => {
         ["Skills", "/skills"],
       ])("opens %s in place without a modifier", (label, path) => {
         const open = vi.spyOn(window, "open").mockReturnValue(null);
-        renderHost(layout);
+        renderHost(layout, { visibleKeys: PLUGINS_AND_SKILLS_KEYS });
 
         fireEvent.click(screen.getByRole("button", { name: label }));
 

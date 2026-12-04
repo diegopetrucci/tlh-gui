@@ -24,6 +24,7 @@
 
 ### Sidebar
 
+- The navigation rail now starts without Plugins, Skills and Automations. They stay in More > Customize navigation, unchecked; check one to show it again. A hidden list you already saved is kept. Search threads stays visible.
 - The thread list now opens grouped By project instead of Custom, including on installs that already ran the one-time preference copy. A saved organization choice is kept. To go back, pick Custom in the sidebar or run `bb thread-list prefs set organizationMode chronological`.
 
 ### Thread row actions

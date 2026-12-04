@@ -977,7 +977,7 @@ list|get|set|reset` or `sdk.system.uiPreferences` (see
 | `sidebar.threadListProvider`  | Plugin key or `__automatic__` (default): the first installed thread list plugin other than the bundled `thread-list/thread-list`, else the bundled one    |
 | `sidebar.navigationProvider`  | Plugin key or `__automatic__` (default): the first navigation from a plugin other than the bundled Navigation plugin, else its `navigation/rail`          |
 | `sidebar.pluginPanelOrder`    | Navigation destination order                                                                                                                              |
-| `sidebar.visiblePluginPanels` | Navigation destinations shown, or `null` for every destination                                                                                            |
+| `sidebar.visiblePluginPanels` | Navigation destinations shown, or `null` (default) for every destination except Plugins, Skills and Automations, which start hidden                       |
 | `sidebar.footerOrder`         | Footer action order                                                                                                                                       |
 | `sidebar.hiddenFooterItems`   | Footer actions moved into More                                                                                                                            |
 | `threadContextCard.pinned`    | `true` (default) keeps a thread pane's thread context card open beside the transcript when the pane is wide enough; `false` opens it only from the header |
