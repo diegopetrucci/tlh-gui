@@ -11,7 +11,7 @@
 ### Inbox
 
 - New bundled Inbox plugin: a locked row at the top of the thread list, and a page, collect finished and failed threads that are still unread within about 2 seconds of finishing (a thread you were watching is not added), and questions that are still pending (read or not), with a short summary. They leave when you reply, answer, archive, delete or dismiss them. Use `bb inbox list|dismiss|open`, and see the `inbox` skill.
-- Summaries come from a hidden Pi thread that runs with full permissions, so text in a summarized thread could act with them. To turn summaries off, run `bb plugin config bb--inbox set summaries false`. To remove the Inbox entirely, run `bb plugin disable bb--inbox`.
+- Summaries come from a hidden thread, on Pi or on TLH when Pi is not ready (a saved summarizer model is used only if that provider offers it, and a temporarily unknown provider state is retried), that runs with full permissions, so text in a summarized thread could act with them. To turn summaries off, run `bb plugin config bb--inbox set summaries false`. To remove the Inbox entirely, run `bb plugin disable bb--inbox`.
 - New "Open Inbox" command opens the Inbox with Cmd+I on macOS or Ctrl+I elsewhere. You can rebind it in keyboard settings, and it is in the command palette.
 
 ### Push notifications

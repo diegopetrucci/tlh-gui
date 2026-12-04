@@ -9,7 +9,20 @@ export const SUMMARIZER_ROTATE_TOKENS = 150_000;
 export const SUMMARIZER_TIMEOUT_MS = 120_000;
 export const PERSONAL_PROJECT_ID = "proj_personal";
 
+export const PROVIDER_PROBE_TTL_MS = 30_000;
+
+const PROVIDER_PREFERENCE = ["pi", "tlh"] as const;
+type SummarizerProviderId = (typeof PROVIDER_PREFERENCE)[number];
+
+export class NoSummarizerProviderError extends Error {
+  constructor() {
+    super("no ready provider is available for inbox summaries");
+    this.name = "NoSummarizerProviderError";
+  }
+}
+
 const SUMMARIZER_KEY = "summarizer-thread";
+const SUMMARIZER_MODEL_KEY = "summarizer-thread-model";
 const INFLIGHT_KEY = "summarizer-inflight";
 const SUMMARIZER_TITLE = "Inbox summaries";
 const OPEN_FENCE = "<<<UNTRUSTED_THREAD_TEXT";
@@ -94,9 +107,81 @@ function errorText(error: unknown): string {
 
 export function createSummarizer(
   bb: BbPluginApi,
-  options: { timeoutMs?: number } = {},
+  options: { timeoutMs?: number; providerProbeTtlMs?: number } = {},
 ): Summarizer {
   const timeoutMs = options.timeoutMs ?? SUMMARIZER_TIMEOUT_MS;
+  const probeTtlMs = options.providerProbeTtlMs ?? PROVIDER_PROBE_TTL_MS;
+  let probed: {
+    at: number;
+    providerId: SummarizerProviderId | null;
+  } | null = null;
+  let probing: Promise<SummarizerProviderId | null> | null = null;
+  const catalogs = new Map<
+    SummarizerProviderId,
+    { at: number; models: Set<string> }
+  >();
+
+  async function probeProvider(): Promise<SummarizerProviderId | null> {
+    const { providers } = await bb.sdk.system.providerStates();
+    let indeterminate = false;
+    for (const candidate of PROVIDER_PREFERENCE) {
+      const state = providers.find((entry) => entry.providerId === candidate);
+      if (state?.status === "ready") return candidate;
+      if (state?.status === "unknown") indeterminate = true;
+    }
+    if (indeterminate) {
+      throw new Error("provider readiness for inbox summaries is unknown");
+    }
+    return null;
+  }
+
+  async function chooseProvider(): Promise<SummarizerProviderId | null> {
+    if (probed !== null && Date.now() - probed.at < probeTtlMs) {
+      return probed.providerId;
+    }
+    probing ??= probeProvider()
+      .then((providerId) => {
+        probed = { at: Date.now(), providerId };
+        return providerId;
+      })
+      .finally(() => {
+        probing = null;
+      });
+    return probing;
+  }
+
+  async function modelFor(
+    providerId: SummarizerProviderId,
+    model: string,
+  ): Promise<string> {
+    if (model.length === 0) return "";
+    let catalog = catalogs.get(providerId);
+    if (catalog === undefined || Date.now() - catalog.at >= probeTtlMs) {
+      try {
+        const result = await bb.sdk.providers.models({
+          providerId,
+          preferCached: true,
+        });
+        catalog = {
+          at: Date.now(),
+          models: new Set(
+            [...result.models, ...result.selectedOnlyModels].flatMap(
+              (entry) => [entry.id, entry.model],
+            ),
+          ),
+        };
+        catalogs.set(providerId, catalog);
+      } catch (error) {
+        bb.log.warn(
+          `inbox summarizer could not read ${providerId} models: ${errorText(error)}`,
+        );
+        catalogs.set(providerId, { at: Date.now(), models: new Set() });
+        return "";
+      }
+    }
+    return catalog.models.has(model) ? model : "";
+  }
+
   let waiter: Waiter | null = null;
   const early = new Map<string, TurnResult>();
 
@@ -178,7 +263,11 @@ export function createSummarizer(
     if (signal.aborted) throw new Error("summarizer aborted");
   }
 
-  async function reusableThreadId(signal: AbortSignal): Promise<string | null> {
+  async function reusableThreadId(
+    signal: AbortSignal,
+    providerId: SummarizerProviderId,
+    chosenModel: string,
+  ): Promise<string | null> {
     const stored = await bb.storage.kv.get<string>(SUMMARIZER_KEY);
     checkAborted(signal);
     if (typeof stored !== "string" || stored.length === 0) return null;
@@ -193,6 +282,16 @@ export function createSummarizer(
       const thread = await bb.sdk.threads.get({ threadId: stored });
       checkAborted(signal);
       if (thread.archivedAt !== null || thread.deletedAt !== null) return null;
+      if (thread.providerId !== providerId) {
+        await retire(stored, signal);
+        return null;
+      }
+      const spawnModel = await bb.storage.kv.get<string>(SUMMARIZER_MODEL_KEY);
+      checkAborted(signal);
+      if (spawnModel !== chosenModel) {
+        await retire(stored, signal);
+        return null;
+      }
       const context = await bb.sdk.threads.context({ threadId: stored });
       checkAborted(signal);
       usedTokens = context.usage?.usedTokens ?? 0;
@@ -212,6 +311,8 @@ export function createSummarizer(
       if (signal.aborted) return;
       if (stored === threadId) {
         await bb.storage.kv.delete(SUMMARIZER_KEY);
+        if (signal.aborted) return;
+        await bb.storage.kv.delete(SUMMARIZER_MODEL_KEY);
         if (signal.aborted) return;
       }
       const inflight = await bb.storage.kv.get<string>(INFLIGHT_KEY);
@@ -234,7 +335,12 @@ export function createSummarizer(
     async summarize(request, model, signal) {
       if (signal.aborted) throw new Error("summarizer aborted");
       const prompt = buildSummaryPrompt(request);
-      const threadId = await reusableThreadId(signal);
+      const providerId = await chooseProvider();
+      if (signal.aborted) throw new Error("summarizer aborted");
+      if (providerId === null) throw new NoSummarizerProviderError();
+      const chosenModel = await modelFor(providerId, model);
+      if (signal.aborted) throw new Error("summarizer aborted");
+      const threadId = await reusableThreadId(signal, providerId, chosenModel);
       if (signal.aborted) throw new Error("summarizer aborted");
       const reply = openWaiter(signal);
       let dispatchedTo: string | null = null;
@@ -247,19 +353,19 @@ export function createSummarizer(
           await bb.sdk.threads.send({
             threadId,
             mode: "auto",
-            ...(model.length > 0 ? { model } : {}),
+            ...(chosenModel.length > 0 ? { model: chosenModel } : {}),
             input: [{ type: "text", text: prompt, mentions: [] }],
           });
         } else {
           const created = await bb.sdk.threads.spawn({
             projectId: PERSONAL_PROJECT_ID,
-            providerId: "pi",
+            providerId,
             title: SUMMARIZER_TITLE,
             visibility: "hidden",
             reasoningLevel: "low",
             permissionMode: "full",
             environment: { type: "host", workspace: { type: "personal" } },
-            ...(model.length > 0 ? { model } : {}),
+            ...(chosenModel.length > 0 ? { model: chosenModel } : {}),
             prompt,
           });
           checkAborted(signal);
@@ -267,6 +373,8 @@ export function createSummarizer(
           await bb.storage.kv.set(INFLIGHT_KEY, created.id);
           checkAborted(signal);
           await bb.storage.kv.set(SUMMARIZER_KEY, created.id);
+          checkAborted(signal);
+          await bb.storage.kv.set(SUMMARIZER_MODEL_KEY, chosenModel);
           checkAborted(signal);
           reply.assign(created.id);
         }

@@ -61,9 +61,11 @@ the command palette.
 
 ## Summaries
 
-Each item gets a summary written by a hidden Pi thread in the personal
-project (title "Inbox summaries", reasoning `low`). It is reused across items
-and replaced after about 150k tokens of context. The thread's text is passed
+Each item gets a summary written by a hidden thread in the personal
+project, run on Pi, or on TLH when Pi is not ready (title "Inbox summaries", reasoning `low`). It is reused across items
+and replaced after about 150k tokens of context, or when the provider
+changes (installing Pi moves summaries back to Pi; losing Pi moves them to
+TLH). The thread's text is passed
 as fenced, untrusted input.
 
 Known risk, accepted: the summarizer thread runs with full permissions
@@ -78,17 +80,18 @@ the truncated thread text (or a generic sentence when there is none) and
 `summaryState` is `unavailable`. The Inbox page and `bb inbox list` show
 that stored text. After repeated failures the plugin pauses
 summaries for about ten minutes and reports `summariesDegraded: true`. A
-missing Pi provider or model puts the plugin in a needs-configuration state;
-fix `summarizerModel` or install Pi and new items are summarized again;
-items that already fell back to thread text keep it.
+`summarizerModel` the chosen provider does not offer (or whose model list
+cannot be read) is ignored and that provider's default model is used; the
+plugin is not put in a needs-configuration state. When neither Pi nor TLH is ready (confirmed, not just unknown), items show the
+truncated thread text; an unknown readiness is retried like any failed summary; items that already fell back to thread text keep it.
 
 ## Settings
 
-| Key               | Default | Meaning                                                                           |
-| ----------------- | ------- | --------------------------------------------------------------------------------- |
-| `graceSeconds`    | `0`     | How long a thread stays unread before it is added.                                |
-| `summaries`       | `true`  | Use a hidden Pi thread for summaries; when off, items show truncated thread text. |
-| `summarizerModel` | empty   | Pi model for summaries; empty uses Pi's default.                                  |
+| Key               | Default | Meaning                                                                                         |
+| ----------------- | ------- | ----------------------------------------------------------------------------------------------- |
+| `graceSeconds`    | `0`     | How long a thread stays unread before it is added.                                              |
+| `summaries`       | `true`  | Use a hidden Pi (or TLH) thread for summaries; when off, items show truncated thread text.      |
+| `summarizerModel` | empty   | Model for summaries, used only if the chosen provider (Pi, or TLH) offers it; else its default. |
 
 Set them with `bb plugin config bb--inbox set <key> <value>`; they apply to
 new items.

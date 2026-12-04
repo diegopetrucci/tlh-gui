@@ -100,6 +100,9 @@ interface SetupOptions extends InboxPluginOptions {
   listPages?: ThreadResponse[];
   contextTokens?: number;
   initialInteractions?: Record<string, PendingInteraction[]>;
+  readyProviders?: string[];
+  providerStatuses?: Record<string, string>;
+  providerModels?: Record<string, string[]>;
   manualRecovery?: boolean;
   productionGraceDefault?: boolean;
 }
@@ -122,6 +125,13 @@ async function setup(options: SetupOptions = {}) {
   const archives: string[] = [];
   let summarizerCount = 0;
   let summaryCalls = 0;
+  let readyProviders = options.readyProviders ?? ["pi"];
+  let providerStatuses = options.providerStatuses ?? {};
+  let probeError: Error | null = null;
+  let probes = 0;
+  let modelCalls = 0;
+  let modelsError: Error | null = null;
+  let providerModels = options.providerModels ?? {};
   let contextTokens = options.contextTokens ?? 0;
 
   const gates = new Map<string, { reached: () => void; gate: Promise<void> }>();
@@ -176,6 +186,35 @@ async function setup(options: SetupOptions = {}) {
       ...options.settings,
     },
     sdk: {
+      system: {
+        providerStates: async () => {
+          probes += 1;
+          if (probeError !== null) throw probeError;
+          return {
+            providers: ["pi", "tlh"].map((providerId) => ({
+              providerId,
+              status:
+                providerStatuses[providerId] ??
+                (readyProviders.includes(providerId)
+                  ? "ready"
+                  : "not_installed"),
+            })),
+          } as never;
+        },
+      },
+      providers: {
+        models: async (args?: { providerId?: string }) => {
+          modelCalls += 1;
+          if (modelsError !== null) throw modelsError;
+          const ids = providerModels[args?.providerId ?? ""] ?? [
+            "openai/test-model",
+          ];
+          return {
+            models: ids.map((id) => ({ id, model: id })),
+            selectedOnlyModels: [],
+          } as never;
+        },
+      },
       projects: { get: async () => ({ name: "Acme" }) },
       threads: {
         get: async ({ threadId }) => {
@@ -228,7 +267,7 @@ async function setup(options: SetupOptions = {}) {
         context: async () => ({
           usage: { usedTokens: contextTokens, modelContextWindow: 350_000 },
         }),
-        spawn: async (args: { prompt?: string }) => {
+        spawn: async (args: { prompt?: string; providerId?: string }) => {
           spawns.push(args);
           await passGate("threads.spawn");
           summarizerCount += 1;
@@ -236,6 +275,7 @@ async function setup(options: SetupOptions = {}) {
             id: `summarizer-${summarizerCount}`,
             visibility: "hidden",
             originPluginId: PLUGIN_ID,
+            providerId: args.providerId ?? "pi",
           });
           threads.set(thread.id, thread);
           answer(thread, args.prompt ?? "");
@@ -264,6 +304,7 @@ async function setup(options: SetupOptions = {}) {
     coalesceMs: 0,
     summaryRetryDelayMs: 1000,
     summarizerTimeoutMs: 5000,
+    providerProbeTtlMs: 0,
     ...options,
   });
   await plugin(fake.bb);
@@ -313,6 +354,23 @@ async function setup(options: SetupOptions = {}) {
 
   return {
     fake,
+    setReadyProviders: (providers: string[]) => {
+      readyProviders = providers;
+    },
+    probes: () => probes,
+    modelCalls: () => modelCalls,
+    setModelsError: (error: Error | null) => {
+      modelsError = error;
+    },
+    setProviderModels: (next: Record<string, string[]>) => {
+      providerModels = next;
+    },
+    setProviderStatuses: (next: Record<string, string>) => {
+      providerStatuses = next;
+    },
+    setProbeError: (error: Error | null) => {
+      probeError = error;
+    },
     reload,
     hold,
     host: () => current,
@@ -819,6 +877,123 @@ describe("summarizer", () => {
     ]);
   });
 
+  it("uses tlh when pi is not ready", async () => {
+    const s = await setup({ readyProviders: ["tlh"] });
+    await s.idle(s.seed());
+    await s.elapse(GRACE_MS + 1);
+    expect(s.spawns).toMatchObject([{ providerId: "tlh" }]);
+    expect(await s.list()).toMatchObject([{ summaryState: "ready" }]);
+  });
+
+  it("uses pi when both providers are ready", async () => {
+    const s = await setup({ readyProviders: ["pi", "tlh"] });
+    await s.idle(s.seed());
+    await s.elapse(GRACE_MS + 1);
+    expect(s.spawns).toMatchObject([{ providerId: "pi" }]);
+  });
+
+  it("falls back to truncated text without spawning when no provider is ready", async () => {
+    const s = await setup({ readyProviders: [] });
+    await s.idle(s.seed(), "Plain result");
+    await s.elapse(GRACE_MS + 1);
+    expect(s.spawns).toEqual([]);
+    expect(await s.list()).toMatchObject([
+      { summaryState: "unavailable", summaryText: "Plain result" },
+    ]);
+  });
+
+  it("retires a stored tlh thread and spawns pi once pi is ready", async () => {
+    const s = await setup({ readyProviders: ["tlh"] });
+    await s.idle(s.seed({ id: "a" }));
+    await s.elapse(GRACE_MS + 1);
+    s.setReadyProviders(["pi", "tlh"]);
+    await s.idle(s.seed({ id: "b", latestAttentionAt: T0 + 1 }));
+    await s.elapse(GRACE_MS + 1);
+    expect(s.archives).toEqual(["summarizer-1"]);
+    expect(s.spawns).toMatchObject([
+      { providerId: "tlh" },
+      { providerId: "pi" },
+    ]);
+    expect(s.sends).toEqual([]);
+  });
+
+  it("retires a stored pi thread and spawns tlh once pi is gone", async () => {
+    const s = await setup({ readyProviders: ["pi", "tlh"] });
+    await s.idle(s.seed({ id: "a" }));
+    await s.elapse(GRACE_MS + 1);
+    s.setReadyProviders(["tlh"]);
+    await s.idle(s.seed({ id: "b", latestAttentionAt: T0 + 1 }));
+    await s.elapse(GRACE_MS + 1);
+    expect(s.archives).toEqual(["summarizer-1"]);
+    expect(s.spawns).toMatchObject([
+      { providerId: "pi" },
+      { providerId: "tlh" },
+    ]);
+  });
+
+  it("retries an unknown provider state instead of falling back for good", async () => {
+    const s = await setup({
+      providerStatuses: { pi: "unknown", tlh: "unknown" },
+      providerProbeTtlMs: 60_000,
+    });
+    await s.idle(s.seed(), "Result");
+    await s.elapse(GRACE_MS + 1);
+    expect(s.spawns).toEqual([]);
+    expect(await s.list()).toMatchObject([
+      { summaryState: "pending", summaryAttempts: 1 },
+    ]);
+    s.setProviderStatuses({ pi: "ready" });
+    await s.elapse(1000 + 1);
+    expect(s.spawns).toMatchObject([{ providerId: "pi" }]);
+    expect(await s.list()).toMatchObject([{ summaryState: "ready" }]);
+  });
+
+  it("retries when the provider probe throws", async () => {
+    const s = await setup({ providerProbeTtlMs: 60_000 });
+    s.setProbeError(new Error("host unreachable"));
+    await s.idle(s.seed(), "Result");
+    await s.elapse(GRACE_MS + 1);
+    expect(s.spawns).toEqual([]);
+    s.setProbeError(null);
+    await s.elapse(1000 + 1);
+    expect(await s.list()).toMatchObject([{ summaryState: "ready" }]);
+  });
+
+  it("falls back immediately for confirmed unavailable providers", async () => {
+    const s = await setup({
+      providerStatuses: { pi: "unauthenticated", tlh: "expired" },
+    });
+    await s.idle(s.seed(), "Result");
+    await s.elapse(GRACE_MS + 1);
+    expect(s.spawns).toEqual([]);
+    expect(await s.list()).toMatchObject([
+      { summaryState: "unavailable", summaryText: "Result" },
+    ]);
+  });
+
+  it("drops a pi-only model when tlh is the chosen provider", async () => {
+    const s = await setup({
+      readyProviders: ["tlh"],
+      settings: { summarizerModel: "pi-only" },
+      providerModels: { pi: ["pi-only"], tlh: ["tlh-default"] },
+    });
+    await s.idle(s.seed());
+    await s.elapse(GRACE_MS + 1);
+    expect(s.spawns).toHaveLength(1);
+    expect(s.spawns[0]).toMatchObject({ providerId: "tlh" });
+    expect(s.spawns[0]).not.toHaveProperty("model");
+    expect(await s.list()).toMatchObject([{ summaryState: "ready" }]);
+  });
+
+  it("caches the provider probe between summaries", async () => {
+    const s = await setup({ providerProbeTtlMs: 60_000 });
+    await s.idle(s.seed({ id: "a" }));
+    await s.idle(s.seed({ id: "b" }));
+    await s.idle(s.seed({ id: "c" }));
+    await s.elapse(GRACE_MS + 1);
+    expect(s.probes()).toBe(1);
+  });
+
   it("reuses one hidden thread and passes the model setting", async () => {
     const s = await setup({
       settings: { summarizerModel: "openai/test-model" },
@@ -829,6 +1004,40 @@ describe("summarizer", () => {
     expect(s.spawns).toHaveLength(1);
     expect(s.spawns[0]).toMatchObject({ model: "openai/test-model" });
     expect(s.sends).toEqual([{ threadId: "summarizer-1" }]);
+    expect(
+      (await s.list()).every((item) => item.summaryState === "ready"),
+    ).toBe(true);
+  });
+
+  it("retires a reused thread whose spawn model is no longer offered and spawns without a model", async () => {
+    const s = await setup({
+      settings: { summarizerModel: "openai/test-model" },
+    });
+    await s.idle(s.seed({ id: "a" }));
+    await s.elapse(GRACE_MS + 1);
+    expect(s.spawns[0]).toMatchObject({ model: "openai/test-model" });
+    s.setProviderModels({ pi: ["other-model"] });
+    await s.idle(s.seed({ id: "b", latestAttentionAt: T0 + 1 }));
+    await s.elapse(GRACE_MS + 1);
+
+    expect(s.archives).toEqual(["summarizer-1"]);
+    expect(s.sends).toEqual([]);
+    expect(s.spawns).toHaveLength(2);
+    expect(s.spawns[1]).not.toHaveProperty("model");
+  });
+
+  it("reads a failing model catalog once for a burst of items", async () => {
+    const s = await setup({
+      settings: { summarizerModel: "openai/test-model" },
+      providerProbeTtlMs: 60_000,
+    });
+    s.setModelsError(new Error("catalog offline"));
+    await s.idle(s.seed({ id: "a" }));
+    await s.idle(s.seed({ id: "b" }));
+    await s.elapse(GRACE_MS + 1);
+
+    expect(s.modelCalls()).toBe(1);
+    expect(s.spawns[0]).not.toHaveProperty("model");
     expect(
       (await s.list()).every((item) => item.summaryState === "ready"),
     ).toBe(true);

@@ -20,6 +20,7 @@ import {
   FALLBACK_TEXT_LIMIT,
   SOURCE_TEXT_LIMIT,
   createSummarizer,
+  NoSummarizerProviderError,
   truncateText,
 } from "./summarizer.js";
 
@@ -58,6 +59,7 @@ export interface InboxPluginOptions {
   summaryRetryDelayMs?: number;
   maxSummaryAttempts?: number;
   summarizerTimeoutMs?: number;
+  providerProbeTtlMs?: number;
   maxPendingSummaries?: number;
   summaryBreakerThreshold?: number;
   summaryBreakerCooldownMs?: number;
@@ -152,13 +154,14 @@ export function createInboxPlugin(options: InboxPluginOptions = {}) {
         type: "boolean",
         label: "AI summaries",
         description:
-          "Summarize each Inbox item with a hidden Pi thread in the personal project. When off, items show the truncated thread text instead.",
+          "Summarize each Inbox item with a hidden thread in the personal project, using Pi, or TLH when Pi is not available. When off, items show the truncated thread text instead.",
         default: true,
       },
       summarizerModel: {
         type: "string",
         label: "Summarizer model",
-        description: "Pi model for summaries. Leave empty to use Pi's default.",
+        description:
+          "Model for summaries. It is used only when the provider doing the summaries offers it (Pi, or TLH when Pi is not available); otherwise that provider's default is used. Leave empty to always use the default.",
         default: "",
       },
     });
@@ -166,6 +169,9 @@ export function createInboxPlugin(options: InboxPluginOptions = {}) {
       ...(options.summarizerTimeoutMs === undefined
         ? {}
         : { timeoutMs: options.summarizerTimeoutMs }),
+      ...(options.providerProbeTtlMs === undefined
+        ? {}
+        : { providerProbeTtlMs: options.providerProbeTtlMs }),
     });
 
     const lifetime = new AbortController();
@@ -494,6 +500,15 @@ export function createInboxPlugin(options: InboxPluginOptions = {}) {
           }
         } catch (error) {
           if (!alive()) return;
+          if (error instanceof NoSummarizerProviderError) {
+            store.failSummary(item.threadId, item.revision, {
+              nextAttemptAt: 0,
+              exhausted: true,
+              fallbackText: fallbackText(item.kind, item.sourceText),
+            });
+            publish();
+            continue;
+          }
           bb.log.warn(
             `inbox summary failed for ${item.threadId}: ${errorMessage(error)}`,
           );
