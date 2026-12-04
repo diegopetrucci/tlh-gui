@@ -27,6 +27,10 @@
 - The navigation rail now starts without Plugins, Skills and Automations. They stay in More > Customize navigation, unchecked; check one to show it again. A hidden list you already saved is kept. Search threads stays visible.
 - The thread list now opens grouped By project instead of Custom, including on installs that already ran the one-time preference copy. A saved organization choice is kept. To go back, pick Custom in the sidebar or run `bb thread-list prefs set organizationMode chronological`.
 
+### Onboarding
+
+- The Agent step no longer lists TLH Main, and the setup guide moves on to Projects by itself the first time it sees TLH ready. Going back to the Agent step, or using Continue or Skip, never skips ahead again.
+
 ### Thread row actions
 
 - Thread rows now show pin next to archive by default. Saved `rowActions` preferences are unchanged. To restore the old default, run `bb thread-list prefs set rowActions '["bb--core/archive"]'`.
