@@ -58,6 +58,7 @@ function renderList({
   unreadCount,
   onNavigate = vi.fn(),
   pluginCommandShortcuts,
+  isShortcutModifierHeld = false,
 }: {
   preferences?: Partial<PreferenceValues>;
   threads?: ReturnType<typeof makeSidebarThread>[];
@@ -67,6 +68,7 @@ function renderList({
     string,
     { ariaKeyshortcuts: string; label: string }
   >;
+  isShortcutModifierHeld?: boolean;
 }) {
   setPreferencesMirrorStorageForTest(null);
   const props: PluginThreadListProps = {
@@ -78,6 +80,7 @@ function renderList({
   };
   return renderSlot(registration, props, {
     ...(pluginCommandShortcuts ? { pluginCommandShortcuts } : {}),
+    sidebarNavigation: { isShortcutModifierHeld },
     sidebarThreads: { projects: PROJECTS, sections: [], threads },
     rpc: {
       listPreferences: () => ({
@@ -285,6 +288,57 @@ describe("thread-list Inbox row", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("reveals the Open Inbox label only while the app command modifier is held", async () => {
+    const shortcut = {
+      "bb--inbox/open": { ariaKeyshortcuts: "Meta+I", label: "⌘I" },
+    };
+    renderList({
+      isShortcutModifierHeld: true,
+      unreadCount: () => ({ count: 2, summariesDegraded: false }),
+      pluginCommandShortcuts: shortcut,
+    });
+    const held = await screen.findByLabelText("Inbox, 2 unread");
+    expect(held.querySelector("kbd")?.textContent).toBe("⌘I");
+    expect(held.querySelector("[data-sidebar-inbox-count]")).toBeNull();
+    expect(held.getAttribute("aria-keyshortcuts")).toBe("Meta+I");
+
+    cleanup();
+    renderList({
+      unreadCount: () => ({ count: 2, summariesDegraded: false }),
+      pluginCommandShortcuts: shortcut,
+    });
+    const released = await screen.findByLabelText("Inbox, 2 unread");
+    expect(released.querySelector("kbd")).toBeNull();
+    expect(
+      released.querySelector("[data-sidebar-inbox-count]")?.textContent,
+    ).toBe("2");
+  });
+
+  it("reveals a rebound Open Inbox label while the modifier is held", async () => {
+    renderList({
+      isShortcutModifierHeld: true,
+      unreadCount: () => ({ count: 1, summariesDegraded: false }),
+      pluginCommandShortcuts: {
+        "bb--inbox/open": { ariaKeyshortcuts: "Meta+Shift+I", label: "⇧⌘I" },
+      },
+    });
+    const row = await screen.findByLabelText("Inbox, 1 unread");
+    expect(row.querySelector("kbd")?.textContent).toBe("⇧⌘I");
+  });
+
+  it("reveals no label while the modifier is held and the shortcut is unbound", async () => {
+    renderList({
+      isShortcutModifierHeld: true,
+      unreadCount: () => ({ count: 1, summariesDegraded: false }),
+    });
+    const row = await screen.findByLabelText("Inbox, 1 unread");
+    expect(row.querySelector("kbd")).toBeNull();
+    expect(row.hasAttribute("aria-keyshortcuts")).toBe(false);
+    expect(row.querySelector("[data-sidebar-inbox-count]")?.textContent).toBe(
+      "1",
+    );
   });
 
   it("renders no tooltip or aria-keyshortcuts when the Inbox shortcut is unbound", async () => {
