@@ -70,6 +70,13 @@ gh api -X POST repos/diegopetrucci/tlh-gui/environments/tlh-release/deployment-b
    - Download the dmg from `https://github.com/diegopetrucci/tlh-gui/releases/latest`, drag the app out, confirm it opens without Gatekeeper warnings and shows the new version.
    - Auto-update: from an older installed tlh, Settings > Updates detects and installs the new version.
 
+## How the workflow works
+
+- electron-builder's generic update provider has no uploader, so `--publish` only ever writes `latest-mac.yml`. The publish job owns release creation.
+- electron-builder notarizes and staples the `.app` and leaves the `.dmg` wrapper unsigned. The workflow therefore verifies the notarized app inside the mounted dmg, which is what users drag out.
+- Tag SHA lookup prefers the peeled `^{}` ref, then the plain ref.
+- Release lookups fail closed except for "release not found". All lookups and guards run before any public mutation.
+
 ## Undo and rollback
 
 - Broken release: delete it and its tag: `gh release delete tlh-gui-v<version> --cleanup-tag --yes`. Installed apps keep running; this only stops new downloads.

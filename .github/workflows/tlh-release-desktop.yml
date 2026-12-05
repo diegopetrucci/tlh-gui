@@ -130,8 +130,6 @@ jobs:
             exit 1
           fi
 
-      # The generic update provider has no uploader, so --publish always only
-      # writes latest-mac.yml; the publish job owns release creation.
       - name: Package arm64 desktop artifacts
         env:
           CSC_LINK: ${{ secrets.MACOS_CERTIFICATE_P12 }}
@@ -178,8 +176,6 @@ jobs:
 
           verify_app "$app"
 
-          # electron-builder notarizes and staples the .app and leaves the
-          # dmg wrapper unsigned, so validate the app users drag out of it.
           mount_point="$(mktemp -d)"
           hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$mount_point"
           trap 'hdiutil detach "$mount_point" -force || true' EXIT
@@ -251,7 +247,6 @@ jobs:
             RELEASE_ASSETS+=("${matches[@]}")
           }
 
-          # Exact ref match: the peeled ^{} line when present, else the plain ref.
           tag_sha() {
             local tag="$1" listing
             listing="$(git ls-remote --tags origin "refs/tags/${tag}" "refs/tags/${tag}^{}")"
@@ -262,8 +257,6 @@ jobs:
             ' <<< "$listing"
           }
 
-          # Writes release JSON to $2. Returns 3 only for "release not found";
-          # any other gh failure fails the job.
           fetch_release() {
             local tag="$1" out="$2" err="${2}.err"
             if gh release view "$tag" --json isDraft,assets > "$out" 2> "$err"; then
@@ -276,7 +269,6 @@ jobs:
             fail "gh release view ${tag} failed for a reason other than 'release not found'."
           }
 
-          # Prints -1, 0 or 1 for semver a <=> b.
           compare_versions() {
             node -e '
               const parse = (v) => {
@@ -309,7 +301,6 @@ jobs:
           done
           NEW_ASSET_SET="$(printf '%s\n' "${ASSET_NAMES[@]}")"
 
-          # ---- Read-only lookups and guards: no public mutation before this block ends. ----
 
           VERSION_TAG_SHA="$(tag_sha "$VERSION_TAG")"
           VERSION_RELEASE_EXISTS=false
@@ -363,7 +354,6 @@ jobs:
             fi
           fi
 
-          # ---- Mutations. ----
 
           PROMOTE_DIR="release"
           if [[ "$VERSION_RELEASE_EXISTS" == "true" ]]; then
