@@ -1040,7 +1040,7 @@ describe("builtin plugin packaging", () => {
     const { targetRoot } = await copyPackagedBuiltinRuntime(workDir, [
       "automations",
       "provider-acp",
-      "connect",
+      "github",
     ]);
 
     const copiedRoot = join(targetRoot, "automations");
@@ -1076,16 +1076,16 @@ describe("builtin plugin packaging", () => {
       readFile(join(targetRoot, "provider-acp", "icons", "cursor.svg"), "utf8"),
     ).resolves.toBe("<svg/>\n");
 
-    const connectRoot = join(targetRoot, "connect");
-    await expect(stat(join(connectRoot, "package.json"))).resolves.toBeTruthy();
+    const githubRoot = join(targetRoot, "github");
+    await expect(stat(join(githubRoot, "package.json"))).resolves.toBeTruthy();
     await expect(
-      stat(join(connectRoot, "dist", "server.js")),
+      stat(join(githubRoot, "dist", "server.js")),
     ).resolves.toBeTruthy();
     await expect(
-      stat(join(connectRoot, "dist", "app.js")),
+      stat(join(githubRoot, "dist", "app.js")),
     ).resolves.toBeTruthy();
-    await expect(stat(join(connectRoot, "src"))).rejects.toThrow();
-    await expect(stat(join(connectRoot, "node_modules"))).rejects.toThrow();
+    await expect(stat(join(githubRoot, "src"))).rejects.toThrow();
+    await expect(stat(join(githubRoot, "node_modules"))).rejects.toThrow();
 
     await expect(stat(join(targetRoot, "memory"))).rejects.toThrow();
   });

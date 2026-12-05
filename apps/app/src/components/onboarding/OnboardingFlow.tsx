@@ -13,7 +13,6 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import { nanoid } from "nanoid";
-import { useLocation } from "react-router-dom";
 import {
   findLocalPathProjectSourceForHost,
   isActiveTerminalSessionStatus,
@@ -21,10 +20,7 @@ import {
 import type { ProviderCliStatusResponse } from "@bb/host-daemon-contract";
 import type { TerminalOutputChunk, TerminalSession } from "@bb/server-contract";
 import { useMediaQuery } from "@bb/shared-ui/hooks/use-media-query";
-import { AddMachineInline } from "@/components/dialogs/AddMachineDialog";
 import { ProjectPathDialog } from "@/components/dialogs/ProjectPathDialog";
-import { PluginSetupGuideSections } from "@/components/plugin/PluginSetupGuideSections";
-import { usePluginSlotKind } from "@/lib/plugin-slots";
 import {
   buildProviderCliIssue,
   hasProviderCliAction,
@@ -57,7 +53,6 @@ import { terminalOutputTailQueryKey } from "@/hooks/queries/query-keys";
 import {
   hostProviderCliStatusQueryOptions,
   useHostProviderCliStatus,
-  useSystemConfig,
   recheckHostProviderStates,
   useHostProviderStatesAsTheyLoad,
   useSystemProviderCatalog,
@@ -86,7 +81,6 @@ import {
   AgentSignInInstruction,
   AgentSignInPanel,
   AgentStep,
-  DevicesStep,
   OnboardingLayout,
   OnboardingPluginCard,
   OnboardingPluginGrid,
@@ -97,12 +91,9 @@ import {
   type OnboardingRepo,
 } from "./OnboardingViews";
 import {
-  CONNECT_PLUGIN_ID,
   ONBOARDING_PLUGIN_MARKETPLACE,
   ONBOARDING_STEPS,
   STEP_COPY,
-  connectAccessUrl,
-  devicesShowMachines,
   agentRowSetup,
   connectFlowFailed,
   defaultSelectedRepoPaths,
@@ -131,7 +122,6 @@ import {
   recordTelemetryEvent,
   type OnboardingEntry,
 } from "./onboarding-telemetry";
-import { useDeviceSetupTracking } from "./useDeviceSetupTracking";
 import { useAgentStateTelemetry } from "./useAgentStateTelemetry";
 import { useLoadTelemetry, type StepLoadRecords } from "./useLoadTelemetry";
 import { useOnboardingLeftTelemetry } from "./useOnboardingLeftTelemetry";
@@ -1144,95 +1134,6 @@ function PluginsStepContainer({
   );
 }
 
-function DevicesStepContainer({
-  chrome,
-  entry,
-  hostId,
-  hostName,
-  closing,
-  onBack,
-  onFinish,
-  onLeave,
-}: {
-  chrome: StepChrome;
-  entry: OnboardingEntry;
-  hostId: string | null;
-  hostName: string | null;
-  closing: boolean;
-  onBack: () => void;
-  onFinish: () => void;
-  onLeave: () => void;
-}) {
-  const configQuery = useSystemConfig();
-  const hostsQuery = useHosts();
-  const [addMachineOpen, setAddMachineOpen] = useState(false);
-  const onPhone = useMediaQuery(ONBOARDING_PHONE_QUERY);
-  const location = useLocation();
-  const [openPathname, setOpenPathname] = useState(location.pathname);
-  const [wasClosing, setWasClosing] = useState(closing);
-  if (wasClosing !== closing) {
-    setWasClosing(closing);
-    if (!closing) setOpenPathname(location.pathname);
-  }
-  const navigatedAway =
-    !closing && !wasClosing && location.pathname !== openPathname;
-  useEffect(() => {
-    if (navigatedAway) onLeave();
-  }, [navigatedAway, onLeave]);
-  const connect = connectAccessUrl(configQuery.data?.serverAccess);
-  const connectContributesSection = usePluginSlotKind(
-    "setupGuideSections",
-  ).some((section) => section.pluginId === CONNECT_PLUGIN_ID);
-  const showMachines = devicesShowMachines(connect);
-  const connectedMachineCount = hostsQuery.data?.filter(
-    (host) => host.id !== hostId && host.status === "connected",
-  ).length;
-  const { startRemoteAccessSetup, failRemoteAccessSetup, failAddMachine } =
-    useDeviceSetupTracking({
-      entry,
-      connectStatus: connect.status,
-      addMachineCommandShown: addMachineOpen && showMachines,
-      connectedMachineCount,
-    });
-  const addMachine = () => setAddMachineOpen(true);
-  const closeAddMachine = () => {
-    void hostsQuery.refetch();
-    setAddMachineOpen(false);
-  };
-  return (
-    <OnboardingLayout
-      {...chrome}
-      step="devices"
-      width="wide"
-      {...STEP_COPY.devices}
-      onPrimary={onFinish}
-      onBack={onBack}
-    >
-      <DevicesStep
-        hostName={hostName}
-        showMachines={showMachines}
-        connectSection={
-          connectContributesSection ? (
-            <PluginSetupGuideSections
-              pluginId={CONNECT_PLUGIN_ID}
-              onPhone={onPhone}
-              onSetupStarted={startRemoteAccessSetup}
-              onSetupFailed={failRemoteAccessSetup}
-            />
-          ) : null
-        }
-        addMachinePanel={
-          addMachineOpen && showMachines ? (
-            <AddMachineInline onEnrollmentFailed={failAddMachine} />
-          ) : null
-        }
-        onAddMachine={addMachine}
-        onCloseAddMachine={closeAddMachine}
-      />
-    </OnboardingLayout>
-  );
-}
-
 const STEP_ORDER: readonly OnboardingStepId[] = ONBOARDING_STEPS.map(
   (entry) => entry.id,
 );
@@ -1339,10 +1240,10 @@ export function OnboardingFlow({
   useEffect(() => {
     if (!closing) finishedRef.current = false;
   }, [closing]);
-  const close = (outcome: "completed" | "skipped") => {
+  const close = (stepOutcome: "completed" | "skipped") => {
     if (finishedRef.current) return;
     finishedRef.current = true;
-    if (outcome === "skipped") {
+    if (stepOutcome === "skipped") {
       recordTelemetryEvent({
         name: "onboarding_step_skipped",
         properties: { step, entry },
@@ -1355,7 +1256,7 @@ export function OnboardingFlow({
     }
     recordTelemetryEvent({
       name: "onboarding_finished",
-      properties: { outcome, entry, last_step: step },
+      properties: { outcome: "completed", entry, last_step: step },
     });
     onClose(step);
   };
@@ -1426,21 +1327,8 @@ export function OnboardingFlow({
           switches={pluginSwitches}
           loadRecords={loadRecords}
           onBack={goTo(-1)}
-          onContinue={advance("completed")}
-          onSkip={advance("skipped")}
-        />
-      );
-    case "devices":
-      return (
-        <DevicesStepContainer
-          chrome={chrome}
-          entry={entry}
-          hostId={hostId}
-          hostName={primaryHost?.name ?? null}
-          closing={closing}
-          onBack={goTo(-1)}
-          onFinish={() => close("completed")}
-          onLeave={() => close("skipped")}
+          onContinue={() => close("completed")}
+          onSkip={() => close("skipped")}
         />
       );
   }

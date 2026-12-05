@@ -22,8 +22,8 @@ off, nothing can reach bb and running threads may stop. The server machine
 cannot be removed.
 
 The server listens on loopback by default. Remote execution machines need
-a server access provider: paired bb Connect, or a configured direct URL reachable
-from the target, such as a private Tailscale Serve URL. A configured URL alone
+a server access provider: a configured direct URL reachable from the target,
+such as a private Tailscale Serve URL. A configured URL alone
 does not prove reachability.
 
   bb machine list                         List persistent machines with role, ID, type,
@@ -239,24 +239,12 @@ instead of `--path` to clone the project's Git remote there; `--remote-url` and
 Set Machines → Server URL reachable by machines, or run `bb settings general
 machineServerUrl https://bb.example.com`. An unset value uses BB_EXTERNAL_URL.
 Set Default machine access with
-`bb settings general defaultMachineAccess direct` or `connect`; `null` uses
+`bb settings general defaultMachineAccess direct`; `null` uses
 the first registered access provider, or direct when none is registered. An
 unpaired provider reports setup required. `bb settings show --json` includes
 fresh provider availability and the effective selection; failed or timed-out
 checks report unavailable. Machines use this access for ongoing runtime
-requests, including account-pool endpoints. A machine on bb connect access holds
-a getbb.app machine credential that `bb machine remove` revokes; if that
-revocation fails, revoke the machine in the getbb.app dashboard.
-
-Remote access through getbb.app comes from the bundled bb account and Connect
-plugins: `bb account login|status|logout` signs this server in (bb-account
-skill), and `bb connect status|on|off|expose|unexpose|unexpose-all|shares`
-serves it at `<handle>.getbb.app` and shares HTTP ports from any enrolled host
-(share-server-links skill). `bb connect servers` lists every bb on the account.
-`bb connect machine-code` mints a one-time, 10-minute code that pairs the bb
-mobile app (also shown under Settings → Mobile → Add mobile device); `--json`
-prints `{code, serverUrl, apex, expiresAt}`. Without an installed bb, pair a
-dashboard code with `npx -p bb-app@latest bb connect --code <code>`.
+requests, including account-pool endpoints.
 
 ## Move the server
 
@@ -290,12 +278,10 @@ checkouts stay on the machines that own them.
     --data-dir <dir>                      Target data directory
   bb server unlock                        Let this computer's old copy start again
     --force                               Skip the new-server health check
-  bb server allow-connect                 Turn bb connect and bb account on for an imported copy
   bb server delete-old-copy               Delete the old copy a move left here
   bb server install-machine-service       Keep this computer connected after a move
 
-`--check` exits nonzero while a blocker remains. With bb connect, machines and
-apps keep the same URL. A direct-address server needs `--address`: the URL every
+`--check` exits nonzero while a blocker remains. A direct-address server needs `--address`: the URL every
 machine and app will use to reach the new server. Existing bb server data on the
 target is archived to `<dir>.before-move-<date>` only with
 `--archive-existing-data`; it is never merged. SIGINT stops following while the
@@ -318,9 +304,8 @@ private. `bb server import` works offline: it refuses a data directory that has
 `bb.db` or a running bb and an export made by a newer bb or with the
 `serverMove` experiment off. Rerunning an interrupted import rolls it back
 first (`--json` reports `rolledBackInterruptedImport: true`). An imported
-server starts with bb connect and bb account off so it can't take the original
-server's tunnel or account; stop the original server, then run
-`bb server allow-connect` to turn them on at the next start.
+server starts with the bb connect and bb account settings off. tlh does not
+ship those plugins, so `bb server allow-connect` does not bring them back.
 
 After a move, bb on the old computer refuses to start the old server and runs as
 a regular machine. `bb server delete-old-copy` deletes the server files left

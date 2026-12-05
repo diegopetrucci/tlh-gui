@@ -2,10 +2,7 @@ Control bb from ChatGPT, Claude, or any other app that speaks the Model Context 
 
 ## What you get
 
-- A remote MCP address at your bb connect URL, signed in to with your bb account.
 - A local MCP address for apps on the same machine.
-- An approval page on your bb account, so an app gets in only when you say so.
-- A list of connected apps that you can disconnect at any time.
 
 ## How it works
 
@@ -15,6 +12,4 @@ Access is all or nothing. An approved app can start and steer agents, which run 
 
 ## CLI
 
-- `bb mcp status [--json]`: show the remote and local addresses.
-- `bb mcp clients [--json]`: list the remote apps that have access.
-- `bb mcp revoke <grant-id> [--json]`: disconnect an app.
+- `bb mcp status [--json]`: show the local address.

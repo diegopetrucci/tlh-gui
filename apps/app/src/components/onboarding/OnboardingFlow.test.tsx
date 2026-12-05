@@ -310,10 +310,10 @@ afterEach(() => {
 describe("OnboardingFlow", () => {
   it("keeps the guide on its last step when the user navigates while a failing Finish save is pending", () => {
     const onClose = vi.fn();
-    const { setClosing } = renderFlow({ initialStep: "devices", onClose });
+    const { setClosing } = renderFlow({ initialStep: "plugins", onClose });
 
-    fireEvent.click(button(/Start using bb/u));
-    fireEvent.click(button(/Start using bb/u));
+    fireEvent.click(button(/Start using tlh/u));
+    fireEvent.click(button(/Start using tlh/u));
     expect(onClose).toHaveBeenCalledTimes(1);
     setClosing(true);
     act(() => {
@@ -324,22 +324,10 @@ describe("OnboardingFlow", () => {
 
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(finishedOutcomes()).toEqual(["completed"]);
-    button(/Start using bb/u);
-    fireEvent.click(button(/Start using bb/u));
+    button(/Start using tlh/u);
+    fireEvent.click(button(/Start using tlh/u));
     expect(onClose).toHaveBeenCalledTimes(2);
     expect(finishedOutcomes()).toEqual(["completed", "completed"]);
-  });
-
-  it("still closes the open guide as skipped when the user navigates away", () => {
-    const onClose = vi.fn();
-    renderFlow({ initialStep: "devices", onClose });
-
-    act(() => {
-      void router.navigate?.("/threads/thr_1");
-    });
-
-    expect(onClose).toHaveBeenCalledTimes(1);
-    expect(finishedOutcomes()).toEqual(["skipped"]);
   });
 
   it("prefetches the plugin catalog when the guide opens", () => {

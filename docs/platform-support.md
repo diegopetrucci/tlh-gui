@@ -81,9 +81,9 @@ Android APK; see [configuration.md](configuration.md)).
   unauthenticated, the same trust model as a browser on a LAN; iOS allows
   plain `http://` only for LAN IPs and `.local` names, so Tailscale hosts need
   Serve HTTPS.
-- **bb connect** mode pairs the phone as a connect machine; see
+- **bb connect** mode is not available in tlh until the planned mobile fork; see
   [multiple-devices.md](multiple-devices.md#use-the-bb-mobile-app).
-- Push notifications need the server to reach `exp.host` and a bb connect or
+- Push notifications need the server to reach `exp.host` and an
   HTTPS profile; a plain-HTTP direct profile cannot register.
 - Phones have no host daemon, so local editor integration, "Open in …", and
   the native folder picker are unavailable; the remote path browser works.

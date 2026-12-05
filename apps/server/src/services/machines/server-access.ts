@@ -61,6 +61,8 @@ export function machineServerUrl(deps: Dependencies) {
   };
 }
 
+const RETIRED_CONNECT_PROVIDER_ID = "connect";
+
 function serverAccessConfiguration(deps: Dependencies) {
   const direct = machineServerUrl(deps);
   const records = listServerAccessProviders();
@@ -81,7 +83,9 @@ function serverAccessConfiguration(deps: Dependencies) {
     description: "Use your own domain or network address.",
     pluginId: null,
   });
-  const configured = getAppSettings(deps.db).defaultMachineAccess;
+  const savedDefault = getAppSettings(deps.db).defaultMachineAccess;
+  const configured =
+    savedDefault === RETIRED_CONNECT_PROVIDER_ID ? null : savedDefault;
   const defaultProviderId = configured ?? records[0]?.provider.id ?? "direct";
   return {
     providers,

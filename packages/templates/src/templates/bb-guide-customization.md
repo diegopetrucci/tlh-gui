@@ -74,8 +74,8 @@ bb settings reload Reload bb-managed configuration
 AI services: `bb settings ai-services` shows which AI service writes thread
 titles (and so branch names), commit messages, and voice transcripts, plus
 every service a plugin registers and whether it is ready. `set` picks
-`automatic` (bb cloud first, then all other compatible services by plugin id
-and service id in lexicographic order, including third-party plugins), `off`,
+`automatic` (all compatible services by plugin id and service id in
+lexicographic order, including third-party plugins), `off`,
 or one service id; a picked service is never swapped for another. A service is
 identified by its plugin and its id, so two plugins may use the same id; pass
 `--plugin <plugin-id>` when they do. `test` runs a sample title or commit
@@ -247,7 +247,7 @@ port. BB accepts request hosts that are `localhost`, IP addresses (including
 LAN and Tailscale IPs), or the hostname in `BB_APP_URL`. For a custom DNS name
 or reverse proxy, run `npx bb-app config set BB_APP_URL https://bb.example.com`
 before connecting, including from the CLI or SDK; forwarded host headers cannot
-authorize an unconfigured name. BB Connect needs no additional configuration.
+authorize an unconfigured name.
 
 Keyboard shortcuts
 

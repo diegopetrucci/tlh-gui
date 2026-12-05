@@ -1298,7 +1298,7 @@ the main loopback port; the `connect-next` plugin is the only caller.
 `createFakePluginHost` lists every opened handle in
 `inspection.internal_DO_NOT_USE_tunnelIngresses`.
 
-Docs: `backend-foundation.md`; the request rules are in [connect-next.md](connect-next.md) (Server ingress).
+Docs: `backend-foundation.md`. The connect-next plugin and its guide were removed in tlh; this plumbing is dormant.
 
 **Audit before stabilizing.** Decide whether the Cloudflare tunnel client
 moves onto the same ingress so core and both connect plugins share one path.
@@ -1339,8 +1339,7 @@ Core callers: none. Product policy (on or off, which domain) belongs to the
 `connect-next` plugin, which calls all three; core's Cloudflare machine tunnel
 needs no config because the daemon derives its gate from its enrollment.
 
-Docs: `backend-foundation.md`; the wire and daemon behavior are in
-[connect-next.md](connect-next.md) (Machine tunnels).
+Docs: `backend-foundation.md`. The connect-next plugin and its guide were removed in tlh; this plumbing is dormant.
 
 **Audit before stabilizing.** Decide whether the config should be per host
 instead of global, whether the status should be pushed through `bb.realtime`
@@ -1367,8 +1366,8 @@ fixed error code such as `expired` or `invalid_code`, never a message) when an
 attempt fails, so the guide can record the step and why. Core's `PluginSetupGuideSections` renders a plugin's rows through
 the ordinary plugin slot boundary.
 
-Callers: the bundled `connect` plugin only. Core caller: the onboarding
-Devices step, which renders `PluginSetupGuideSections` for `connect`.
+Callers: none in this fork. The bundled `connect` plugin and the onboarding
+Devices step that rendered its rows were removed in tlh.
 
 **Audit before stabilizing.** Decide whether other plugins should contribute
 setup guide rows, which groups they may target, and whether the guide should
@@ -1392,9 +1391,8 @@ is rejected; `turn_on` when turning remote access on fails). Core's
 `PluginSettingsSections` passes them through its `onSetupStarted` and
 `onSetupFailed` props; Settings never sets them.
 
-Callers: the bundled `connect` plugin only. Core caller: none. The setup
-guide's Devices step renders `PluginSetupGuideSections` instead, and Settings
-never sets these props.
+Callers: none in this fork. The bundled `connect` plugin and the onboarding
+Devices step were removed in tlh; Settings never sets these props.
 
 **Audit before stabilizing.** Remove both members, `PluginSettingsSections`'
 `onSetupStarted` and `onSetupFailed` props, and connect's handling of them.
