@@ -6,11 +6,10 @@ import { TLH_PRODUCT_NAME } from "@/lib/tlh-brand";
 import type {
   HostDiscoveredRepo,
   RecordTelemetryEventRequest,
-  ServerAccessStatus,
   SystemProviderState,
 } from "@bb/server-contract";
 
-export type OnboardingStepId = "agent" | "projects" | "plugins" | "devices";
+export type OnboardingStepId = "agent" | "projects" | "plugins";
 
 export const ONBOARDING_STEPS: readonly {
   id: OnboardingStepId;
@@ -19,7 +18,6 @@ export const ONBOARDING_STEPS: readonly {
   { id: "agent", label: "Agent" },
   { id: "projects", label: "Projects" },
   { id: "plugins", label: "Plugins" },
-  { id: "devices", label: "Devices" },
 ];
 
 export const ONBOARDING_PLUGIN_MARKETPLACE = "bb-official";
@@ -32,8 +30,6 @@ export const ONBOARDING_PLUGIN_ENTRY_IDS: readonly string[] = [
   "agent-annotations",
   "ask-user-question",
 ];
-
-export const CONNECT_PLUGIN_ID = "connect";
 
 export interface TerminalConnectFlow {
   input: string;
@@ -80,13 +76,7 @@ export const STEP_COPY: Readonly<Record<OnboardingStepId, StepCopy>> = {
   plugins: {
     title: `Make ${TLH_PRODUCT_NAME} yours`,
     description: `Customize almost everything in ${TLH_PRODUCT_NAME} with plugins. Turn on a few, change them anytime.`,
-    primaryLabel: "Continue",
-  },
-  devices: {
-    title: "Use bb away from this computer",
-    description:
-      "Start a task at your desk, then check on it from anywhere. Change these later in Settings.",
-    primaryLabel: "Start using bb",
+    primaryLabel: `Start using ${TLH_PRODUCT_NAME}`,
   },
 };
 
@@ -493,31 +483,6 @@ export function shortRemoteName(originUrl: string | null): string | null {
   if (path === undefined) return null;
   const segments = path.split("/").filter((segment) => segment !== "");
   return segments.length < 2 ? null : segments.slice(-2).join("/");
-}
-
-export function connectAccessUrl(
-  serverAccess: ServerAccessStatus | undefined,
-):
-  | { status: "on"; url: string }
-  | { status: "off" }
-  | { status: "unavailable" } {
-  const provider = serverAccess?.providers.find(
-    (candidate) => candidate.pluginId === CONNECT_PLUGIN_ID,
-  );
-  if (provider === undefined) return { status: "unavailable" };
-  if (
-    provider.availability?.status === "available" &&
-    provider.availability.serverUrl !== undefined
-  ) {
-    return { status: "on", url: provider.availability.serverUrl };
-  }
-  return { status: "off" };
-}
-
-export function devicesShowMachines(
-  connect: ReturnType<typeof connectAccessUrl>,
-): boolean {
-  return connect.status === "on";
 }
 
 export function signInSiteName(url: string): string | null {

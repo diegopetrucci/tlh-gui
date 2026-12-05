@@ -1,7 +1,6 @@
 import type { ProviderCliStatus } from "@bb/host-daemon-contract";
 import type {
   HostDiscoveredRepo,
-  ServerAccessStatus,
   SystemProviderState,
 } from "@bb/server-contract";
 import { BbHttpError, BbRequestTimeoutError } from "@bb/sdk/browser";
@@ -15,8 +14,6 @@ import {
   resolveAgentRows,
   type AgentCheck,
   agentSignInView,
-  connectAccessUrl,
-  devicesShowMachines,
   connectFlowFailed,
   defaultSelectedRepoPaths,
   skippedStepIds,
@@ -407,76 +404,6 @@ describe("shortRemoteName", () => {
     expect(shortRemoteName(null)).toBeNull();
     expect(shortRemoteName("/srv/git/repo.git")).toBeNull();
     expect(shortRemoteName("localhost:repo.git")).toBeNull();
-  });
-});
-
-describe("connectAccessUrl", () => {
-  function access(
-    providers: ServerAccessStatus["providers"],
-  ): ServerAccessStatus {
-    return {
-      providers,
-      defaultProviderId: "connect",
-      effectiveUrl: null,
-      urlSource: null,
-    };
-  }
-  const connect = {
-    id: "connect",
-    displayName: "bb connect",
-    description: "",
-    pluginId: "connect",
-  };
-
-  it("is on only when bb connect is available with an address", () => {
-    expect(
-      connectAccessUrl(
-        access([
-          {
-            ...connect,
-            availability: {
-              status: "available",
-              serverUrl: "https://sawyer.getbb.app",
-            },
-          },
-        ]),
-      ),
-    ).toEqual({ status: "on", url: "https://sawyer.getbb.app" });
-    expect(
-      connectAccessUrl(
-        access([{ ...connect, availability: { status: "available" } }]),
-      ),
-    ).toEqual({ status: "off" });
-    expect(
-      connectAccessUrl(
-        access([
-          {
-            ...connect,
-            availability: { status: "setup-required", message: "Sign in" },
-          },
-        ]),
-      ),
-    ).toEqual({ status: "off" });
-  });
-
-  it("is unavailable when the connect plugin provides no access method", () => {
-    expect(
-      connectAccessUrl(
-        access([
-          {
-            id: "direct",
-            displayName: "Direct",
-            description: "",
-            pluginId: null,
-            availability: {
-              status: "available",
-              serverUrl: "https://bb.example.com",
-            },
-          },
-        ]),
-      ),
-    ).toEqual({ status: "unavailable" });
-    expect(connectAccessUrl(undefined)).toEqual({ status: "unavailable" });
   });
 });
 
@@ -889,14 +816,6 @@ describe("agent check failure copy", () => {
     expect(
       agentListFailedMessage({ failure: "other", machineName: "dev-laptop" }),
     ).toBe("Couldn't load agents");
-  });
-});
-
-describe("devicesShowMachines", () => {
-  it("offers other machines only once bb connect is on", () => {
-    expect(devicesShowMachines({ status: "on", url: "https://x" })).toBe(true);
-    expect(devicesShowMachines({ status: "off" })).toBe(false);
-    expect(devicesShowMachines({ status: "unavailable" })).toBe(false);
   });
 });
 

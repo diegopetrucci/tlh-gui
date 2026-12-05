@@ -120,7 +120,7 @@ describe("onboarding error telemetry", () => {
 
   it("stops after a few reports per guide", () => {
     const view = renderGuide("agent");
-    for (const step of ["agent", "projects", "plugins", "devices"] as const) {
+    for (const step of ["agent", "projects", "plugins"] as const) {
       view.goTo(step);
       throwUncaught();
       rejectUnhandled();
@@ -139,7 +139,7 @@ describe("onboarding error telemetry", () => {
   });
 
   it("ignores app errors while the hidden guide waits on its Finish save, and reports again if it comes back", () => {
-    const view = renderGuide("devices");
+    const view = renderGuide("plugins");
     view.setClosing(true);
     throwUncaught();
     rejectUnhandled();
@@ -150,7 +150,7 @@ describe("onboarding error telemetry", () => {
     expect(reportedErrors()).toEqual([
       {
         name: "onboarding_error",
-        properties: { step: "devices", entry: "first_run", kind: "uncaught" },
+        properties: { step: "plugins", entry: "first_run", kind: "uncaught" },
       },
     ]);
   });

@@ -432,20 +432,6 @@ has been exercised or that every behavior has been understood.
 - `cli-name-candidate: plugins/concurrency-limit/server.ts: status`
 - `plugin-slot: plugins/concurrency-limit/app.tsx: settingsSection`
 
-## plugin:connect
-
-16 source files. Recipes: [plugin-connect](features/plugin-connect.md).
-
-- `cli-name-candidate: plugins/connect/src/cli.ts: connect`
-- `cli-name-candidate: plugins/connect/src/cli.ts: expose`
-- `cli-name-candidate: plugins/connect/src/cli.ts: machine-code`
-- `cli-name-candidate: plugins/connect/src/cli.ts: off`
-- `cli-name-candidate: plugins/connect/src/cli.ts: servers`
-- `cli-name-candidate: plugins/connect/src/cli.ts: shares`
-- `cli-name-candidate: plugins/connect/src/cli.ts: status`
-- `cli-name-candidate: plugins/connect/src/cli.ts: unexpose`
-- `plugin-slot: plugins/connect/app.tsx: settingsSection`
-
 ## plugin:custom-instructions
 
 4 source files. Recipes: [plugin-custom-instructions](features/plugin-custom-instructions.md).

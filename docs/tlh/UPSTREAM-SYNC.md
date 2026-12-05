@@ -31,6 +31,7 @@ Each intake should produce:
 - one fork PR merged into `main` with a merge commit,
 - one ledger row appended to `.upstream-ledger.jsonl`, and
 - patch-inventory updates in `docs/tlh/patch-inventory.md` if a TLH delta was added, removed, or re-verified.
+- a check of the "bb account services removed" row: re-run `git rm` for upstream changes to `plugins/bb-account`, `plugins/bb-ai`, `plugins/connect`, `plugins/connect-next` and `docs/connect-next.md`, and confirm the registry and manifests do not re-add them.
 
 ## 3. Exception-only ledger plus git DAG are authoritative
 

@@ -6,7 +6,6 @@ import {
   AgentSignInInstruction,
   AgentSignInPanel,
   AgentStep,
-  DevicesStep,
   OnboardingLayout,
   OnboardingPluginCard,
   OnboardingPluginGrid,
@@ -597,38 +596,6 @@ export function Projects() {
           onRetry={noop}
         />
       </OnboardingLayout>
-    </div>
-  );
-}
-
-export function Devices() {
-  const [adding, setAdding] = useState(false);
-  return (
-    <div className="flex h-screen flex-col">
-      <TooltipProvider>
-        <OnboardingLayout
-          step="devices"
-          width="wide"
-          skippedSteps={new Set()}
-          {...STEP_COPY.devices}
-          onPrimary={noop}
-          onBack={noop}
-          onSelectStep={noop}
-        >
-          <DevicesStep
-            hostName={MACHINE_NAME}
-            showMachines
-            connectSection={null}
-            addMachinePanel={
-              adding ? (
-                <FakeTerminal command="curl -fsSL https://getbb.app/install | sh" />
-              ) : null
-            }
-            onAddMachine={() => setAdding(true)}
-            onCloseAddMachine={() => setAdding(false)}
-          />
-        </OnboardingLayout>
-      </TooltipProvider>
     </div>
   );
 }

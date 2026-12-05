@@ -19,12 +19,8 @@ machine cannot be removed.
 
 ## Open bb from another browser
 
-The simplest managed route is **bb connect**. Sign the server in to your bb
-account from Settings → bb connect (or `bb account login`, or
-`bb connect --code ...` with a dashboard code), then open its getbb.app URL.
-The server owns the tunnel and reconnects after restart.
-
-For a private tailnet route, keep bb on its loopback default and publish it
+tlh does not ship bb's hosted remote access (bb connect). For a private
+tailnet route, keep bb on its loopback default and publish it
 through Tailscale Serve:
 
 ```bash
@@ -34,14 +30,12 @@ npx bb-app config set BB_APP_URL https://<machine>.<tailnet>.ts.net
 
 Start bb with `npx bb-app` and open the HTTPS URL. Tailscale ACLs are the access
 boundary for this route; do not expose the server through Funnel or the public
-internet. bb connect URLs require the paired account owner's session.
+internet.
 
 Existing remote host daemons that target a direct tailnet IP or
 `http://<machine>.<tailnet>.ts.net:38886` must migrate before restarting an
-upgraded server. Prefer pairing bb connect and re-adding the machine from
-Settings → Machines so its installer records the account-gated route. The
-private alternative is to open bb through the Tailscale Serve URL and re-run
-the Add machine installer from there.
+upgraded server. Open bb through the Tailscale Serve URL and re-run the Add machine installer
+from there.
 
 For compatibility only, `npx bb-app --server-bind-host 0.0.0.0` restores direct
 IPv4 network access. The public API is unauthenticated and permits command
@@ -93,33 +87,13 @@ Phones and tablets need no helper; editor-launch actions are simply unavailable.
 
 ## Use the bb mobile app
 
-The bb mobile app is a client for a bb server; it runs nothing itself. Over
-bb connect it pairs the same way the desktop app does: the phone enrolls as a
-connect machine with its own credential, which works for every bb on the
-account. The getbb.app dashboard lists the phone under Devices, where you
-can remove it.
-
-1. Sign the bb server in to your bb account first (Settings → bb account, `bb account login`, or `bb connect --code …`).
-2. Mint a pairing code for the phone: Settings → Mobile → **Add mobile device** (QR code plus the code as text, with a countdown), or run
-   `bb connect machine-code` (`--json` prints
-   `{code, serverUrl, apex, expiresAt}`).
-3. In the mobile app, add a server over bb connect and scan the QR code or type
-   the code. Codes last 10 minutes and work once.
-
-The phone keeps its credential in the device keychain and mints sessions from
-it; it never holds the server's pairing secret. A session lasts seven days and
-renews while the phone is in use. To cut a phone off, remove it from the
-getbb.app dashboard; its session stops working within about 20 seconds.
-Every phone
-takes one of the account's machine slots, so a machine-limit error means an
-unused device should be removed first. On a trusted network the app can also
-use a direct server URL (Tailscale Serve or `--server-bind-host 0.0.0.0`) with
-the same caveats as a browser. What the phone cannot do is listed in
-[platform-support.md](platform-support.md#mobile-app).
-
-The dashboard folds devices that have not been used for 14 days under "Show N
-unused"; expanding the fold offers **Remove N unused**. A device paired by a current
-bb app that is never used within 14 days of pairing is removed automatically.
+Connect pairing is unavailable in tlh, because tlh does not ship bb connect.
+Direct URL setup (Settings > Mobile, see
+[platform-support.md](platform-support.md#mobile-app)) is still described but
+is unverified in this fork. A saved `connect` machine-access default is treated
+as unset and falls back to Manual/direct
+(`apps/server/src/services/machines/server-access.ts`). Machines enrolled
+through Connect must be re-enrolled over a reachable direct address.
 
 ### Push notifications on a self-hosted server
 
@@ -132,18 +106,9 @@ settings are in [configuration.md](configuration.md).
 
 ## Point the desktop app at another bb
 
-The desktop app's Server menu lists "This Mac", every bb connect server on the
-account, and a custom URL. When you select a remote server, the app stops
+The desktop app's Server menu lists "This Mac", and a custom URL. When you select a remote server, the app stops
 starting a bb server on this Mac. It starts one again only when you select
 "This Mac".
-
-To reach bb connect without a local server, the app enrolls itself once as a
-connect machine. That step needs the local server, so the first switch to a
-remote server still starts it. The app keeps its own credential, encrypted with
-the OS keychain, and never holds the server's pairing secret. The app appears in
-the getbb.app dashboard under Devices, named after the computer, where
-you can remove it. After a removal, the app drops the
-credential and asks the local server again.
 
 A remote server has no realtime link for keybindings and theme. The app re-reads
 them when it starts, when it becomes active, and every five minutes.
@@ -154,12 +119,9 @@ Open Settings → Machines and choose Add a machine. Run the generated one-line
 installer on the computer that should
 execute work. Choose Windows in the dialog for a PowerShell command; a Windows
 machine needs Node.js 22.23.4+, 24.22.1+, or 26.12.1+ and Git for Windows, and its daemon starts
-when you sign in to Windows. It installs and enrolls a host daemon; when bb connect is paired,
-the installer also configures the machine credential used to reach the server
-through the account gate. Without bb connect, open the server through a
+when you sign in to Windows. It installs and enrolls a host daemon; open the server through a
 Tailscale Serve URL before generating the installer; the loopback listener is
-not directly reachable from another machine. When bb connect is not paired and
-the server URL is a loopback or unspecified address, the dialog does not show an
+not directly reachable from another machine. When the server URL is a loopback or unspecified address, the dialog does not show an
 installer. It asks you to set up machine access first by choosing the address
 machines should use. Once access is ready, the dialog also names the server
 machine the new machine will depend on.
@@ -218,8 +180,7 @@ After it connects:
 
 Machine names are conveniences and may be duplicated; CLI targeting by name
 requires an unambiguous match. IDs are always accepted. Removing a machine from
-Settings stops bb from dispatching new work to it; remove a lost machine's bb
-connect access from the getbb.app dashboard as well.
+Settings stops bb from dispatching new work to it.
 
 Browser access and execution remain independent: opening bb on a laptop does
 not enroll that laptop, and enrolling it as a machine does not expose the bb UI.

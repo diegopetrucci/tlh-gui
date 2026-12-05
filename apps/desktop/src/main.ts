@@ -152,7 +152,6 @@ import {
   createConnectServerSync,
   type ConnectAccountServer,
   type ConnectServerSync,
-  type ConnectServerSyncSkipReason,
 } from "./connect-server-sync.js";
 import {
   createAccountCookieSource,
@@ -446,7 +445,6 @@ let enrollingDesktopMachine: Promise<void> | null = null;
 let connectSessionRenewal: ConnectSessionRenewal | null = null;
 let serverTargetGeneration = 0;
 let connectAccountServers: ConnectAccountServer[] = [];
-let connectServerSyncSkipReason: ConnectServerSyncSkipReason | null = null;
 let builtinServerUrl: string = DEFAULT_BB_SERVER_URL;
 let desktopBridgePath: string | null = null;
 let desktopUserDataPath: string | null = null;
@@ -796,16 +794,12 @@ function buildServerMenuArgs(): ServerMenuArgs {
     addServer() {
       void openSetServerUrlDialog(true);
     },
-    connectServersSkipReason: connectServerSyncSkipReason,
     selectServer(serverId) {
       void setActiveServerTarget(serverId);
     },
     servers: buildMenuServerItems(connectServers),
     setServerUrl() {
       void openSetServerUrlDialog();
-    },
-    signInToConnect() {
-      openConnectSignIn(getFocusedApplicationWindow());
     },
   };
 }
@@ -3109,13 +3103,9 @@ async function runDesktopApp(): Promise<void> {
     onUnauthorized() {
       void clearCachedConnectCredential();
     },
-    onSkipped(reason) {
-      connectServerSyncSkipReason = reason;
-      refreshApplicationMenu();
-    },
+    onSkipped() {},
     onServers(servers) {
       connectAccountServers = servers;
-      connectServerSyncSkipReason = null;
       const selected = serverTargetStore?.getConnectServer() ?? null;
       const synced = servers.find(
         (server) => server.handle === selected?.handle,

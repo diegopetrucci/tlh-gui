@@ -52,13 +52,13 @@ vi.mock("./OnboardingFlow", async () => {
     OnboardingFlow: ({
       onClose,
     }: {
-      onClose: (lastStep: "devices") => void;
+      onClose: (lastStep: "plugins") => void;
     }) => {
       useEffect(() => {
         guide.mounts += 1;
       }, []);
       return (
-        <button type="button" onClick={() => onClose("devices")}>
+        <button type="button" onClick={() => onClose("plugins")}>
           Start using bb
         </button>
       );
@@ -272,7 +272,7 @@ describe("OnboardingGate completion against the settings cache", () => {
       name: "onboarding_operation",
       properties: {
         entry: "first_run",
-        step: "devices",
+        step: "plugins",
         operation: "finish",
         outcome: "failed",
         failure_reason: "other",

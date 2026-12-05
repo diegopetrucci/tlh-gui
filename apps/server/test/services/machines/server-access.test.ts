@@ -94,6 +94,27 @@ describe("machine server access", () => {
     });
   });
 
+  it("treats a saved retired connect default as unset", async () => {
+    await withTestHarness(async ({ deps }) => {
+      vi.stubEnv("BB_EXTERNAL_URL", "https://direct.example.com");
+      setAppSettings(deps.db, {
+        ...defaultAppSettings,
+        defaultMachineAccess: "connect",
+      });
+      expect((await serverAccessStatus(deps)).defaultProviderId).toBe("direct");
+      const host = upsertHost(deps.db, deps.hub, { name: "test" })!;
+      expect(
+        (
+          await serverAccess.resolve(deps, {
+            key: "k",
+            hostId: host.id,
+            signal,
+          })
+        ).serverUrl,
+      ).toBe("https://direct.example.com");
+    });
+  });
+
   it("requires provider setup instead of silently falling back to a configured URL", async () => {
     await withTestHarness(async ({ deps }) => {
       vi.stubEnv("BB_EXTERNAL_URL", "https://direct.example.com");

@@ -587,24 +587,6 @@
         "plugin-slot: plugins/concurrency-limit/app.tsx: settingsSection"
       ]
     },
-    "plugin:connect": {
-      "recipes": [
-        "features/plugin-connect.md"
-      ],
-      "sourceFiles": 16,
-      "sourceDigest": "abe8c24e7a8ea3a1a92d07554a96fe809c9f6198f91787ff5fd9501c16d8c488",
-      "declarations": [
-        "cli-name-candidate: plugins/connect/src/cli.ts: connect",
-        "cli-name-candidate: plugins/connect/src/cli.ts: expose",
-        "cli-name-candidate: plugins/connect/src/cli.ts: machine-code",
-        "cli-name-candidate: plugins/connect/src/cli.ts: off",
-        "cli-name-candidate: plugins/connect/src/cli.ts: servers",
-        "cli-name-candidate: plugins/connect/src/cli.ts: shares",
-        "cli-name-candidate: plugins/connect/src/cli.ts: status",
-        "cli-name-candidate: plugins/connect/src/cli.ts: unexpose",
-        "plugin-slot: plugins/connect/app.tsx: settingsSection"
-      ]
-    },
     "plugin:custom-instructions": {
       "recipes": [
         "features/plugin-custom-instructions.md"
