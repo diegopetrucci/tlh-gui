@@ -21,6 +21,7 @@ import {
 import { BB_PI_EXTENSION_SOURCE } from "./bb-pi-extension.js";
 import { createPiDeltaTranslator } from "../delta-translation.js";
 import { PiRpcSession, type PiRpcEvent } from "./rpc-session.js";
+import { DEFAULT_PI_BRIDGE_OPTIONS } from "../bridge-options.js";
 
 function deferred() {
   let resolve!: () => void;
@@ -42,6 +43,7 @@ function harness(settlement = true) {
   const kill = vi.fn();
   const session = new PiRpcSession(
     {
+      bridgeOptions: DEFAULT_PI_BRIDGE_OPTIONS,
       cwd: ".",
       sessionFilePath: "unused",
       sessionDir: ".",

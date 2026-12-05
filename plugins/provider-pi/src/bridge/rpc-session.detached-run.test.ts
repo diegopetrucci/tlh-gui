@@ -10,6 +10,7 @@ import {
   type DetachedRunUpdate,
   type PiRpcEvent,
 } from "./rpc-session.js";
+import { DEFAULT_PI_BRIDGE_OPTIONS } from "../bridge-options.js";
 
 function createSession(
   onDetachedRunUpdate?: (update: DetachedRunUpdate) => void,
@@ -17,6 +18,7 @@ function createSession(
   const events: PiRpcEvent[] = [];
   const session = new PiRpcSession(
     {
+      bridgeOptions: DEFAULT_PI_BRIDGE_OPTIONS,
       cwd: ".",
       sessionFilePath: "unused",
       sessionDir: ".",
@@ -282,6 +284,7 @@ describe("detached run FD boundary", () => {
     };
     const eventSession = new PiRpcSession(
       {
+        bridgeOptions: DEFAULT_PI_BRIDGE_OPTIONS,
         cwd: ".",
         sessionFilePath: "unused",
         sessionDir: ".",
@@ -397,6 +400,7 @@ describe("detached run FD boundary", () => {
     };
     const eventSession = new PiRpcSession(
       {
+        bridgeOptions: DEFAULT_PI_BRIDGE_OPTIONS,
         cwd: ".",
         sessionFilePath: "unused",
         sessionDir: ".",

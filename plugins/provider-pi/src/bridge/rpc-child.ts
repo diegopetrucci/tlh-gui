@@ -50,7 +50,7 @@ export interface SpawnPiRpcChildArgs {
   onChannelMessage: (message: Record<string, unknown>) => void;
   onExit: (info: PiRpcChildExitInfo) => void;
   recordThreadId: string | null;
-  bridgeOptions?: PiBridgeOptions;
+  bridgeOptions: PiBridgeOptions;
   onExtensionUiRequest?: (request: Record<string, unknown>) => void;
 }
 

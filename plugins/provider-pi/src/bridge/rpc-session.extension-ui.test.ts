@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { PI_BRIDGE_ARGS_ENV, PI_BRIDGE_COMMAND_ENV } from "./rpc-child.js";
 import { PiRpcSession } from "./rpc-session.js";
+import { DEFAULT_PI_BRIDGE_OPTIONS } from "../bridge-options.js";
 
 it("auto-cancels extension dialogs in a helper session without a UI handler", async () => {
   const dir = mkdtempSync(join(tmpdir(), "bb-pi-helper-ui-"));
@@ -35,6 +36,7 @@ it("auto-cancels extension dialogs in a helper session without a UI handler", as
   vi.stubEnv("BB_PI_BRIDGE_READINESS_TIMEOUT_MS", "1000");
   const session = new PiRpcSession(
     {
+      bridgeOptions: DEFAULT_PI_BRIDGE_OPTIONS,
       cwd: dir,
       sessionFilePath: join(dir, "session.jsonl"),
       sessionDir: dir,
