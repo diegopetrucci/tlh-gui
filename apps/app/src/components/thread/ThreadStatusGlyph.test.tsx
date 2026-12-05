@@ -21,7 +21,7 @@ describe("ThreadStatusGlyph", () => {
     ["queued-waiting", "Thread has a message waiting to send", "Clock"],
     ["working-draft", "Thread working with unsubmitted draft", "Edit"],
     ["workflow", "Workflow running", "Workflow"],
-    ["background-agent", "Background agent running", "UserRoundPlus"],
+    ["background-agent", "Background agent running", "Bot"],
     ["background-command", "Background command running", "Terminal"],
     ["plan-mode", "Plan mode active", "ListTodo"],
     ["runtime", "Thread working", "Loading"],

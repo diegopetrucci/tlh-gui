@@ -44,7 +44,7 @@ function isCompactPromptShellWidth(width: number): boolean {
 }
 
 interface BackgroundActivityDisplay {
-  icon: "Terminal" | "UserRoundPlus";
+  icon: "Terminal" | "Bot";
   label: string;
   runningPrefix: string;
 }
@@ -54,7 +54,7 @@ function backgroundActivityDisplay(
 ): BackgroundActivityDisplay {
   if (isBackgroundAgentTaskType(row.taskType)) {
     return {
-      icon: "UserRoundPlus",
+      icon: "Bot",
       label: "Background agent",
       runningPrefix: "Running background agent:",
     };

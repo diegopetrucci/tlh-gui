@@ -13,6 +13,7 @@ import type { TimelineActivityIntentTitle } from "./timeline-row-title.js";
 import type { TimelineViewWorkRow } from "./timeline-view.js";
 
 export type TimelineWorkRowGlyph =
+  | "Bot"
   | "CircleQuestion"
   | "EditFile"
   | "File"
@@ -25,7 +26,6 @@ export type TimelineWorkRowGlyph =
   | "Puzzle"
   | "Search"
   | "Terminal"
-  | "UserRoundPlus"
   | "Zap";
 
 const SKILL_FILE_NAME = "SKILL.md";
@@ -107,13 +107,13 @@ function fallbackGlyphForWorkRow(
     case "image-view":
       return "File";
     case "delegation":
-      return "UserRoundPlus";
+      return "Bot";
     case "workflow":
       if (isBackgroundCommandTaskType(row.taskType)) {
         return "Terminal";
       }
       if (isBackgroundAgentTaskType(row.taskType)) {
-        return "UserRoundPlus";
+        return "Bot";
       }
       return "ListTodo";
     case "approval":

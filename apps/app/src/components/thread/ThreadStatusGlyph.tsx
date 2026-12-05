@@ -19,7 +19,7 @@ import {
 
 const WORKING_ACTIVITY_ICONS = {
   workflow: "Workflow",
-  "background-agent": "UserRoundPlus",
+  "background-agent": "Bot",
   "background-command": "Terminal",
   "plan-mode": "ListTodo",
 } satisfies Partial<Record<PluginSidebarThreadIndicator, IconName>>;

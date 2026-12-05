@@ -23,6 +23,7 @@ const USAGE: Partial<Record<IconName, string>> = {
   ArrowRight: "Rename arrow in diff file headers (old → new)",
   ArrowUp: "Submit prompt button",
   Beaker: "Experiments section in Settings navigation",
+  Bot: "Subagent and background-agent indicators: sidebar thread row, background activity card, timeline delegation rows",
   Bug: "Report a bug link in sidebar footer",
   Check:
     "Selected item in pickers/menus, CopyButton confirmation, completed todo",
@@ -101,7 +102,7 @@ const USAGE: Partial<Record<IconName, string>> = {
   ChildThread:
     "Child thread badges, running child threads, and thread assignment events",
   UserRound: "Thread mentions, thread links, and the Parent card and row",
-  UserRoundPlus: "Subagent timeline rows",
+  UserRoundPlus: "(currently unused in core; was subagent timeline rows)",
   Workflow: "Workflow card indicator in the prompt stack",
   X: "Close dialogs/drawers, clear search input, remove attachment, close metadata panel",
   Zap: "Fast-mode indicator in model picker trigger, Fast-mode toggle row",
