@@ -20,6 +20,13 @@ First public tlh desktop release, based on bb 0.50.1 (macOS Apple Silicon, signe
 
 - The desktop app now ships Electron 44.12.1 (Node 24.23.0), up from 44.10.2, which covers Node's 24.22.3 security release (including a remotely reachable TLS crash) and CVE-2026-111497.
 
+### bb account services removed
+
+- The getbb.app account services are gone: bb account sign-in, bb cloud AI (titles, commit messages and voice transcription through the hosted gateway) and bb Connect (remote access, port shares and mobile pairing). tlh no longer depends on or sends data to getbb.app for these.
+- The onboarding Devices step is removed; the setup guide now ends on Plugins with Start using tlh. Add machines from Settings > Machines. The desktop Servers menu no longer shows Sign in to bb Connect…, and a saved Connect default for adding machines now falls back to Manual.
+- `bb mcp status` stays and shows a local address only. `bb mcp clients` and `bb mcp revoke` are removed.
+- Before upgrading, if you were signed in, run `bb account logout`; the saved credential is deleted locally without being revoked. Machines enrolled through Connect must be re-enrolled over a direct address, and Connect mobile pairing is unavailable.
+
 ### Upstream desktop-v0.50.1 intake
 
 - Updates now catch up to upstream desktop-v0.50.1. Rolling out needs a coordinated host daemon upgrade (protocol 264 to 268) and new database migrations (0153-0158), so back up the database first.
