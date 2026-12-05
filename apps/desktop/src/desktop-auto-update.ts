@@ -52,6 +52,7 @@ export interface DesktopAutoUpdaterAdapter {
 }
 
 interface CreateDesktopAutoUpdateServiceArgs {
+  bbAppVersion: string;
   currentVersion: string;
   enabled: boolean;
   forceDevUpdateConfig: boolean;
@@ -87,9 +88,11 @@ export interface DesktopAutoUpdateService extends DesktopUpdateService {
 
 function createBaseInfo(
   currentVersion: string,
+  bbAppVersion: string,
   platform: BbDesktopInfo["platform"],
 ): BbDesktopInfo {
   return {
+    bbAppVersion,
     downloadState: "idle",
     lastCheckedAt: null,
     latestVersion: null,
@@ -225,7 +228,11 @@ export function createDesktopAutoUpdateService(
   let downloadVersion: string | null = null;
   const scheduler = createDesktopUpdateScheduler({
     enabled: args.enabled,
-    initialInfo: createBaseInfo(args.currentVersion, args.platform),
+    initialInfo: createBaseInfo(
+      args.currentVersion,
+      args.bbAppVersion,
+      args.platform,
+    ),
     now,
     runCheck,
     shouldSkipCheck,

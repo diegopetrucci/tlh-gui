@@ -32,13 +32,17 @@ export function formatAppUpdateTarget(
 
 export function describeAppUpdateResult(
   result: SystemAppUpdateResult,
+  desktopTargetLabel: string | null = null,
 ): AppUpdateResultPresentation {
-  const target = formatAppUpdateRevision(result.to);
+  const target = desktopTargetLabel ?? formatAppUpdateRevision(result.to);
   switch (result.outcome) {
     case "updated":
       return {
         description: null,
-        title: `Updated ${TLH_PRODUCT_NAME} to ${target}`,
+        title:
+          desktopTargetLabel === null
+            ? `Updated ${TLH_PRODUCT_NAME} to ${target}`
+            : `Updated to ${target}`,
         tone: "success",
       };
     case "failed":

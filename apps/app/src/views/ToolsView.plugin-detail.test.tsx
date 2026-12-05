@@ -264,6 +264,7 @@ describe("Plugins catalog close arbitration", () => {
         ...createBbDesktopApi({
           platform: "macos",
           version: "0.0.0-test",
+          bbAppVersion: "0.50.1",
           lastCheckedAt: null,
           latestVersion: null,
           pendingVersion: null,

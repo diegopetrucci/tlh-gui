@@ -2640,6 +2640,7 @@ describe("SplitThreadArea", () => {
 
   it("carves a plugin pane drag handle out of the macOS window-drag region", async () => {
     const desktopInfo: BbDesktopInfo = {
+      bbAppVersion: "0.50.1",
       lastCheckedAt: null,
       latestVersion: null,
       pendingVersion: null,
@@ -2682,6 +2683,7 @@ describe("SplitThreadArea", () => {
 
   it("makes only top-row split headers desktop window-drag regions", async () => {
     const desktopInfo: BbDesktopInfo = {
+      bbAppVersion: "0.50.1",
       lastCheckedAt: null,
       latestVersion: null,
       pendingVersion: null,
@@ -2771,6 +2773,7 @@ describe("SplitThreadArea", () => {
 
   it("reserves collapsed window-left chrome only for the structural top-left plugin pane", async () => {
     const desktopInfo: BbDesktopInfo = {
+      bbAppVersion: "0.50.1",
       lastCheckedAt: null,
       latestVersion: null,
       pendingVersion: null,

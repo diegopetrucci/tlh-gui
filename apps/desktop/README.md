@@ -56,8 +56,7 @@ Node runtime:
 pnpm exec turbo run start --filter=@bb/desktop
 ```
 
-Electron is pinned to `44.9.3` for the eMudhra CA fix. Full October 2026 Node
-advisory coverage remains blocked; see [platform support](../../docs/platform-support.md#desktop-security-limitation-verified-october-21-2026). macOS builds require macOS 13 (Ventura) or
+Electron is pinned to `44.12.1`, which bundles Node 24.23.0 and covers the October 2026 Node advisory and the Node 24.22.3 security set; see [platform support](../../docs/platform-support.md#desktop-security-note-verified-november-2026). macOS builds require macOS 13 (Ventura) or
 newer. The bundled `bb-app` runtime uses `better-sqlite3@13.0.3`, whose N-API
 binaries work with Electron without an ABI-specific rebuild. The packaging
 hook opens an in-memory database with Electron before accepting the packaged
@@ -269,26 +268,31 @@ push code to Linux clients. Treat the release token accordingly.
 
 ## Releasing
 
-`bb-app` and `@bb/desktop` versions are LOCKED in lockstep. The desktop package
-depends on `bb-app: workspace:*`, and the displayed release version string must
-match `packages/bb-app/package.json`.
+> tlh releases follow [`docs/tlh/RELEASING.md`](../../docs/tlh/RELEASING.md) (signed and notarized macOS arm64 only, `tlh-gui-v<version>` tags, `desktop-latest` feed). The rest of this section and the nightly section describe upstream bb's process (`desktop-v` tags, `build-desktop.yml`, unsigned Linux/Windows builds), which is disabled and does not apply to tlh.
 
-To bump for a release:
+In this fork the desktop app has its own tlh version line in
+`apps/desktop/package.json`, independent of `packages/bb-app/package.json`
+(upstream's compatibility version, used for `BB_APP_VERSION`, plugin
+`engines.bb` checks, and npm update checks). The packaged app displays
+`tlh <desktop version> (based on bb <bb-app version>)`.
+
+To bump the desktop version for a tlh release:
 
 ```bash
-node scripts/bump-version.mjs <new-version>
+node scripts/bump-version.mjs --desktop <new-version>
 ```
 
-Then commit and ship through the normal `sawyer-next` → `main` flow. You can also
-use `--patch`, `--minor`, or `--major` instead of an explicit version.
+You can also use `--patch`, `--minor`, or `--major` instead of an explicit
+version. Without `--desktop`, `scripts/bump-version.mjs` bumps only
+`packages/bb-app/package.json`.
 
-CI enforces this lockstep. Direct edits that leave
-`packages/bb-app/package.json` and `apps/desktop/package.json` with different
-versions fail the build. Never edit either package version directly for a
-release; use `scripts/bump-version.mjs` so both files move together.
+CI validates that both versions are valid semver and prints them; it does not
+require them to match. Never edit either package version directly for a
+release; use `scripts/bump-version.mjs`.
 
-The desktop release tag uses the locked version: `desktop-v<version>` for
-immutable releases and `desktop-latest` for the moving pointer.
+Upstream bb's desktop release tag uses the desktop version: `desktop-v<version>`
+for immutable releases and `desktop-latest` for the moving pointer (tlh uses
+`tlh-gui-v<version>`).
 
 `build-desktop.yml` builds macOS, Linux, and Windows in parallel jobs, then
 publishes all three from one job. `publish-bb-app.yml` calls it for both the
@@ -311,11 +315,13 @@ wait on the Apple signing secrets.
 
 ## Nightly channel
 
+Upstream bb only; tlh has no nightly channel.
+
 The scheduled `publish-bb-app.yml` workflow runs from `main` every day at
 3:00 AM Pacific (`America/Los_Angeles`, including daylight-saving changes). It
 derives a unique version such as `0.34.1-nightly.<run-id>.<attempt>` without
 committing that version, publishes `bb-app` with the npm `nightly` dist-tag,
-and builds the desktop app from that same lockstep version.
+and builds the desktop app, which takes the nightly version as its own.
 
 To publish or dry-run the channel manually from `main`, dispatch the same
 workflow with `npm_tag=nightly`. A non-dry run publishes both npm and desktop;
@@ -382,6 +388,12 @@ failing the build.
 
 ## macOS signing + notarization
 
+> tlh-gui signing, notarization, and release setup lives in
+> [`docs/tlh/RELEASING.md`](../../docs/tlh/RELEASING.md). The rest of this
+> section and the nightly notes in "Auto-update" describe the upstream
+> `Build Desktop` workflow, which is upstream-only and not used for tlh
+> releases.
+
 The desktop package is ready for Developer ID signing and Apple notarization.
 Local builds with no secrets sign via keychain auto-discovery and skip
 notarization. To activate signed and notarized release artifacts, add these
@@ -396,7 +408,7 @@ GitHub Actions secrets:
 | `APPLE_APP_PASSWORD`         | App-specific password from `appleid.apple.com` under Sign-In and Security.                                                                                                             |
 | `APPLE_TEAM_ID`              | Developer Team ID from `developer.apple.com/account` membership details.                                                                                                               |
 
-Once those secrets are present, the next `Build Desktop` workflow run with
+Upstream only: once those secrets are present, the next `Build Desktop` workflow run with
 `publish=true` and `release_channel=stable` signs the `.app`, notarizes it, and
 publishes the signed `.dmg` / `.zip` assets to `desktop-latest`. If no required
 signing secrets are configured, the workflow still builds unsigned artifacts, but
@@ -416,7 +428,7 @@ while the Electron updater only flips the toast to "ready to install" after a
 signed update has actually downloaded. Local dev builds skip Electron auto-update
 unless `BB_DESKTOP_AUTO_UPDATE=1` is set.
 
-`bb Nightly` follows the equivalent isolated `desktop-nightly` release and
+Upstream only: `bb Nightly` follows the equivalent isolated `desktop-nightly` release and
 `nightly-mac.yml`; it never reads or moves the stable feed. The scheduled
 workflow requires the complete signing/notarization secret set before
 publishing nightly desktop assets.

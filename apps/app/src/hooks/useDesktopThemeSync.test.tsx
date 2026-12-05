@@ -6,6 +6,7 @@ import type { BbDesktopInfo, BbDesktopTheme } from "@bb/desktop-contract";
 import { createBbDesktopApi } from "@/test/bb-desktop-test-utils";
 
 const desktopInfo: BbDesktopInfo = {
+  bbAppVersion: "0.50.1",
   lastCheckedAt: null,
   latestVersion: null,
   pendingVersion: null,

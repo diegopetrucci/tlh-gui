@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { bbDesktopInfoSchema } from "@bb/desktop-contract";
 import {
   act,
   cleanup,
@@ -119,11 +120,21 @@ vi.mock("@/hooks/useDesktopUpdateInfo", () => ({
       : { desktopApi: null, desktopInfo: null, isDesktop: false },
 }));
 
+const hostIdentity = vi.hoisted(() => ({
+  localDaemonHostId: "host_local" as string | null,
+  primaryHostId: "host_local" as string | null,
+}));
+
+vi.mock("@/hooks/useHostDaemon", () => ({
+  useHostDaemon: () => ({ localDaemonHostId: hostIdentity.localDaemonHostId }),
+}));
+
 vi.mock("@/hooks/queries/system-queries", async (original) => ({
   ...(await original<typeof import("@/hooks/queries/system-queries")>()),
   useSystemConfig: () => ({
     data: {
       generalSettings: { resumeThreadsAfterRestart: true },
+      primaryHostId: hostIdentity.primaryHostId,
     },
   }),
 }));
@@ -163,6 +174,8 @@ afterEach(() => {
   startPluginUpdateMock.mockReset();
   desktopState.isDesktop = false;
   desktopState.installUpdate.mockClear();
+  hostIdentity.localDaemonHostId = "host_local";
+  hostIdentity.primaryHostId = "host_local";
 });
 
 const UPDATE_ACTION: ProviderCliInstallAction = {
@@ -364,6 +377,149 @@ describe("SidebarUpdatesBadge", () => {
     const button = screen.getByRole("link", { name: "3 updates available" });
     expect(button.getAttribute("href")).toBe("/settings/updates");
     expect(button.querySelector('[data-icon="Download"]')).toBeTruthy();
+  });
+
+  it("shows the tlh desktop version with its bb base for a desktop-hosted server", async () => {
+    appUpdateState.status = appUpdateStatus({
+      current: { commit: null, version: "0.1.0" },
+      desktopUpdateSupported: true,
+      support: { kind: "unsupported", reason: "desktop" },
+    });
+    renderBadge({
+      appUpdateAvailable: true,
+      desktopInfo: {
+        bbAppVersion: "0.50.1",
+        lastCheckedAt: null,
+        latestVersion: "0.49.0",
+        pendingVersion: null,
+        platform: "macos",
+        updateAvailable: true,
+        updateDownloaded: false,
+        version: "0.1.0",
+      },
+    });
+
+    const card = await openCard();
+    const bb = within(card).getByRole("region", { name: "tlh update" });
+    expect(bb.textContent).toContain("from tlh 0.1.0 (based on bb 0.50.1)");
+  });
+
+  it("does not borrow the local shell's versions for a remote desktop-hosted server", async () => {
+    hostIdentity.primaryHostId = "host_remote";
+    appUpdateState.status = appUpdateStatus({
+      current: { commit: null, version: "0.3.0" },
+      desktopUpdateSupported: true,
+      support: { kind: "unsupported", reason: "desktop" },
+    });
+    renderBadge({
+      appUpdateAvailable: true,
+      desktopInfo: {
+        bbAppVersion: "0.50.1",
+        lastCheckedAt: null,
+        latestVersion: "0.49.0",
+        pendingVersion: null,
+        platform: "macos",
+        updateAvailable: true,
+        updateDownloaded: false,
+        version: "0.1.0",
+      },
+    });
+
+    const card = await openCard();
+    const bb = within(card).getByRole("region", { name: "tlh update" });
+    expect(bb.textContent).toContain("from 0.3.0");
+    expect(bb.textContent).not.toContain("0.1.0");
+    expect(bb.textContent).not.toContain("based on bb");
+  });
+
+  it("shows and restarts the local shell's downloaded update when the server has no target", async () => {
+    desktopState.isDesktop = true;
+    appUpdateState.status = appUpdateStatus({
+      available: null,
+      current: { commit: null, version: "0.3.0" },
+      support: { kind: "unsupported", reason: "desktop" },
+    });
+    renderBadge({
+      desktopUpdateReady: true,
+      desktopInfo: {
+        bbAppVersion: "0.50.1",
+        lastCheckedAt: null,
+        latestVersion: "0.2.0",
+        pendingVersion: "0.2.0",
+        platform: "macos",
+        updateAvailable: true,
+        updateDownloaded: true,
+        version: "0.1.0",
+      },
+    });
+
+    const card = await openCard();
+    const bb = within(card).getByRole("region", { name: "tlh update" });
+    expect(bb.textContent).toContain("from tlh 0.1.0 (based on bb 0.50.1)");
+    expect(bb.textContent).toContain("0.2.0");
+    expect(bb.textContent).not.toContain("0.3.0");
+    fireEvent.click(within(bb).getByRole("button", { name: /Restart now/ }));
+    expect(desktopState.installUpdate).toHaveBeenCalledOnce();
+    expect(applyAppUpdateMock).not.toHaveBeenCalled();
+  });
+
+  it("keeps a blocked remote target's labels and never restarts the local shell for it", async () => {
+    desktopState.isDesktop = true;
+    hostIdentity.primaryHostId = "host_remote";
+    appUpdateState.status = appUpdateStatus({
+      blocked: { message: "blocked", reason: "diverged" },
+      current: { commit: null, version: "0.3.0" },
+      support: { kind: "unsupported", reason: "desktop" },
+    });
+    renderBadge({
+      appUpdateAvailable: true,
+      desktopUpdateReady: true,
+      desktopInfo: {
+        bbAppVersion: "0.50.1",
+        lastCheckedAt: null,
+        latestVersion: "0.2.0",
+        pendingVersion: "0.2.0",
+        platform: "macos",
+        updateAvailable: true,
+        updateDownloaded: true,
+        version: "0.1.0",
+      },
+    });
+
+    const card = await openCard();
+    const bb = within(card).getByRole("region", { name: "tlh update" });
+    expect(bb.textContent).toContain("from 0.3.0");
+    expect(bb.textContent).toContain("0.49.0");
+    expect(bb.textContent).not.toContain("0.1.0");
+    expect(
+      within(bb).queryByRole("button", { name: /Restart now/ }),
+    ).toBeNull();
+    expect(desktopState.installUpdate).not.toHaveBeenCalled();
+  });
+
+  it("shows only the tlh desktop version when an older shell omits the bb base", async () => {
+    appUpdateState.status = appUpdateStatus({
+      current: { commit: null, version: "0.1.0" },
+      desktopUpdateSupported: true,
+      support: { kind: "unsupported", reason: "desktop" },
+    });
+    const parsed = bbDesktopInfoSchema.safeParse({
+      lastCheckedAt: null,
+      latestVersion: "0.49.0",
+      pendingVersion: null,
+      platform: "macos",
+      updateAvailable: true,
+      updateDownloaded: false,
+      version: "0.1.0",
+    });
+    expect(parsed.success).toBe(true);
+    if (!parsed.success) return;
+    renderBadge({ appUpdateAvailable: true, desktopInfo: parsed.data });
+
+    const card = await openCard();
+    const bb = within(card).getByRole("region", { name: "tlh update" });
+    expect(bb.textContent).toContain("from tlh 0.1.0");
+    expect(bb.textContent).not.toContain("based on bb");
   });
 
   it("lists bb, then provider CLIs and plugins, leaving out blocked plugins", async () => {

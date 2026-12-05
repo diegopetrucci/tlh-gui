@@ -734,6 +734,7 @@ describe("ThreadDetailHeader", () => {
 
   it("keeps the header title out of the macOS window-drag region so double click renames", async () => {
     window.bbDesktop = createBbDesktopApi({
+      bbAppVersion: "0.50.1",
       lastCheckedAt: null,
       latestVersion: null,
       pendingVersion: null,
@@ -767,6 +768,7 @@ describe("ThreadDetailHeader", () => {
 
   it("places the window toggle's reserved slot over the title-bar toggle so its whole box stays clickable", () => {
     window.bbDesktop = createBbDesktopApi({
+      bbAppVersion: "0.50.1",
       lastCheckedAt: null,
       latestVersion: null,
       pendingVersion: null,

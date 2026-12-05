@@ -21,6 +21,7 @@ vi.mock("./sidebarNavigationProvider", () => ({
 }));
 
 const macosDesktopInfo: BbDesktopInfo = {
+  bbAppVersion: "0.50.1",
   lastCheckedAt: null,
   latestVersion: null,
   pendingVersion: null,

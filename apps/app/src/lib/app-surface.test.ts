@@ -19,6 +19,7 @@ const mobileHandshake: NativeShellHandshake = {
 };
 
 const desktopInfo = {
+  bbAppVersion: "0.50.1",
   lastCheckedAt: null,
   latestVersion: null,
   pendingVersion: null,

@@ -10,18 +10,16 @@ import { compareSemver, resolveVersionArgument } from "./lib/semver.mjs";
 
 const scriptPath = fileURLToPath(import.meta.url);
 const USAGE =
-  "Usage: node scripts/bump-version.mjs <new-version>|--patch|--minor|--major";
+  "Usage: node scripts/bump-version.mjs [--desktop] <new-version>|--patch|--minor|--major";
 const defaultRepoRoot = resolve(dirname(scriptPath), "..");
-const packageTargets = [
-  {
-    label: "bb-app",
-    path: "packages/bb-app/package.json",
-  },
-  {
-    label: "@bb/desktop",
-    path: "apps/desktop/package.json",
-  },
-];
+const bbAppTarget = {
+  label: "bb-app",
+  path: "packages/bb-app/package.json",
+};
+const desktopTarget = {
+  label: "@bb/desktop",
+  path: "apps/desktop/package.json",
+};
 const defaultFileSystem = {
   readFile,
   rename,
@@ -45,9 +43,9 @@ async function readPackageTarget({ fileSystem, repoRoot, target }) {
   };
 }
 
-async function readPackageTargets({ fileSystem, repoRoot }) {
+async function readPackageTargets({ fileSystem, repoRoot, targets }) {
   return Promise.all(
-    packageTargets.map((target) =>
+    targets.map((target) =>
       readPackageTarget({ fileSystem, repoRoot, target }),
     ),
   );
@@ -72,12 +70,28 @@ function createPackageVersionSummary(packageReads) {
     .join(" ");
 }
 
+function parseBumpArgs(args) {
+  if (args[0] === "--desktop") {
+    if (args.length !== 2) {
+      throw new Error(USAGE);
+    }
+
+    return { argument: args[1], target: desktopTarget };
+  }
+
+  if (args.length !== 1) {
+    throw new Error(USAGE);
+  }
+
+  return { argument: args[0], target: bbAppTarget };
+}
+
 export async function readMaxTargetVersion({
   repoRoot,
   fileSystem = defaultFileSystem,
 }) {
   return findMaxCurrentVersion(
-    await readPackageTargets({ fileSystem, repoRoot }),
+    await readPackageTargets({ fileSystem, repoRoot, targets: [bbAppTarget] }),
   );
 }
 
@@ -87,14 +101,15 @@ export async function bumpVersion(options) {
   const log = options.log;
   const fileSystem = options.fileSystem ?? defaultFileSystem;
 
-  if (args.length !== 1) {
-    throw new Error(USAGE);
-  }
-
-  const packageReads = await readPackageTargets({ fileSystem, repoRoot });
+  const { argument, target } = parseBumpArgs(args);
+  const packageReads = await readPackageTargets({
+    fileSystem,
+    repoRoot,
+    targets: [target],
+  });
   const maxCurrentVersion = findMaxCurrentVersion(packageReads);
   const newVersion = resolveVersionArgument({
-    argument: args[0],
+    argument,
     currentVersion: maxCurrentVersion,
     usage: USAGE,
   });
@@ -120,7 +135,7 @@ export async function bumpVersion(options) {
       `${update.target.label.replaceAll("/", "-")}.json`,
     updates,
   });
-  log(`Bumped: bb-app + @bb/desktop → ${newVersion}`);
+  log(`Bumped: ${target.label} → ${newVersion}`);
 }
 
 async function main() {

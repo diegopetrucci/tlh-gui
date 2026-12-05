@@ -4,6 +4,7 @@ import { mergeDesktopUpdateInfo } from "../src/desktop-update-info.js";
 
 function info(overrides: Partial<BbDesktopInfo> = {}): BbDesktopInfo {
   return {
+    bbAppVersion: "0.50.1",
     lastCheckedAt: "2026-07-19T00:00:00.000Z",
     latestVersion: "0.0.32",
     pendingVersion: null,

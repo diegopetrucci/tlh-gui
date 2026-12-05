@@ -7,6 +7,13 @@ export function getDesktopVersion(version: string | undefined): string {
   return version;
 }
 
+export function getDesktopBbAppVersion(version: string | undefined): string {
+  if (version === undefined || version.length === 0) {
+    throw new Error("bb-app version must be injected at build time");
+  }
+  return version;
+}
+
 export function resolveBbDesktopPlatform(
   platform: NodeJS.Platform,
 ): BbDesktopInfo["platform"] {

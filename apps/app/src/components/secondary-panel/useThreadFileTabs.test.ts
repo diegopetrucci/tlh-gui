@@ -114,6 +114,7 @@ describe("useThreadFileTabs recently closed tabs", () => {
     browser.getTarget = async () => desktopTarget;
     window.bbDesktop = createBbDesktopApi(
       {
+        bbAppVersion: "0.50.1",
         lastCheckedAt: null,
         latestVersion: null,
         pendingVersion: null,

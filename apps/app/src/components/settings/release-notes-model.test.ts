@@ -13,6 +13,7 @@ import {
 
 function desktopInfo(overrides: Partial<BbDesktopInfo>): BbDesktopInfo {
   return {
+    bbAppVersion: "0.50.1",
     lastCheckedAt: null,
     latestVersion: null,
     pendingVersion: null,

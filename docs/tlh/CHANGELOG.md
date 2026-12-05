@@ -2,11 +2,30 @@
 
 ## Unreleased (tlh-gui)
 
+## 0.1.0
+
+First public tlh desktop release, based on bb 0.50.1 (macOS Apple Silicon, signed and notarized).
+
 ### Branding
 
 - The app now says "tlh" and shows a tangerine tile with a white "tlh" mark: window and page titles, the launch screen, onboarding, Settings > Updates, update prompts and the sidebar update card (which now wraps so both full versions fit), the crash screen, the Windows installer wait screen and the built-in skills rows (which now show the tile and a "Ships with tlh" tooltip). Other "bb" wording stays.
 - Built-in plugins and skills are now labelled "Built in" with the tile instead of "BB Official", and the Built in author avatar no longer loads from GitHub.
 - The desktop app is now named tlh and uses the tangerine tile as its icon. A local build now produces `apps/desktop/release/mac-arm64/tlh.app` instead of `tlh gui.app`. Your data and settings stay in the same folder (the desktop app keeps using its existing profile directory), and your ports, bundle identifier and release file names stay the same.
+
+### Versioning
+
+- The desktop app now has its own tlh version, starting at 0.1.0, separate from the bb version it is based on (0.50.1). Settings > Updates, About and the update card show "tlh 0.1.0 (based on bb 0.50.1)", and desktop updates are checked against the tlh version. Plugin compatibility and npm installs still use the bb version.
+
+### Security
+
+- The desktop app now ships Electron 44.12.1 (Node 24.23.0), up from 44.10.2, which covers Node's 24.22.3 security release (including a remotely reachable TLS crash) and CVE-2026-111497.
+
+### bb account services removed
+
+- The getbb.app account services are gone: bb account sign-in, bb cloud AI (titles, commit messages and voice transcription through the hosted gateway) and bb Connect (remote access, port shares and mobile pairing). tlh no longer depends on or sends data to getbb.app for these.
+- The onboarding Devices step is removed; the setup guide now ends on Plugins with Start using tlh. Add machines from Settings > Machines. The desktop Servers menu no longer shows Sign in to bb Connect…, and a saved Connect default for adding machines now falls back to Manual.
+- `bb mcp status` stays and shows a local address only. `bb mcp clients` and `bb mcp revoke` are removed.
+- Before upgrading, if you were signed in, run `bb account logout`; the saved credential is deleted locally without being revoked. Machines enrolled through Connect must be re-enrolled over a direct address, and Connect mobile pairing is unavailable.
 
 ### Upstream desktop-v0.50.1 intake
 

@@ -19,8 +19,12 @@ import {
 import { Icon } from "@bb/shared-ui/icon";
 import { appToast } from "@/components/ui/app-toast";
 import { CopyButton } from "@/components/ui/copy-button";
+import { formatBbDesktopVersionLabel } from "@bb/desktop-contract";
 import { useAcknowledgeAppUpdate } from "@/hooks/mutations/app-update-mutations";
 import { useAppUpdateStatus } from "@/hooks/queries/app-update-queries";
+import { useSystemConfig } from "@/hooks/queries/system-queries";
+import { useDesktopUpdateInfo } from "@/hooks/useDesktopUpdateInfo";
+import { useHostDaemon } from "@/hooks/useHostDaemon";
 import { getMutationErrorMessage } from "@/lib/mutation-errors";
 import { TLH_PRODUCT_NAME } from "@/lib/tlh-brand";
 import {
@@ -29,6 +33,10 @@ import {
   openAppUpdateResultDetails,
   subscribeAppUpdateResultDetails,
 } from "./app-update-details-store";
+import {
+  isDesktopAppUpdate,
+  localShellOwnsDesktopServer,
+} from "./local-desktop-shell";
 import {
   appUpdateRevisionKey,
   describeAppUpdateResult,
@@ -65,6 +73,26 @@ export function AppUpdateHost({
   const revision =
     status.data === undefined ? null : appUpdateRevisionKey(status.data);
   const acknowledgeResult = acknowledge.mutate;
+  const { desktopInfo, desktopInfoSettled } = useDesktopUpdateInfo();
+  const { localDaemonHostId, localDaemonHostIdSettled } = useHostDaemon();
+  const systemConfig = useSystemConfig();
+  const serverPrimaryHostId = systemConfig.data?.primaryHostId ?? null;
+  const metadataSettled =
+    desktopInfoSettled && localDaemonHostIdSettled && !systemConfig.isPending;
+  const desktopUpdate = isDesktopAppUpdate(status.data);
+  const localShellOwnsServer = localShellOwnsDesktopServer({
+    appUpdate: status.data,
+    localDaemonHostId,
+    serverPrimaryHostId,
+  });
+  const desktopTargetLabel =
+    !desktopUpdate || pendingResult === null
+      ? null
+      : localShellOwnsServer &&
+          desktopInfo !== null &&
+          desktopInfo.version === pendingResult.to.version
+        ? formatBbDesktopVersionLabel(desktopInfo)
+        : `tlh ${pendingResult.to.version}`;
 
   useEffect(() => {
     if (revision === null) return;
@@ -80,9 +108,13 @@ export function AppUpdateHost({
 
   useEffect(() => {
     if (pendingResult === null || reloading.current) return;
+    if (desktopUpdate && !metadataSettled) return;
     if (announcedResultIds.current.has(pendingResult.id)) return;
     announcedResultIds.current.add(pendingResult.id);
-    const presentation = describeAppUpdateResult(pendingResult);
+    const presentation = describeAppUpdateResult(
+      pendingResult,
+      desktopTargetLabel,
+    );
     if (presentation.tone === "success") {
       appToast.success(presentation.title);
       acknowledgeResult({ id: pendingResult.id });
@@ -98,7 +130,13 @@ export function AppUpdateHost({
       },
       duration: FAILURE_TOAST_DURATION_MS,
     });
-  }, [acknowledgeResult, pendingResult]);
+  }, [
+    acknowledgeResult,
+    desktopTargetLabel,
+    desktopUpdate,
+    metadataSettled,
+    pendingResult,
+  ]);
 
   return (
     <>

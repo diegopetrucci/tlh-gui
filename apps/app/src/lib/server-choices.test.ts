@@ -32,6 +32,7 @@ const studio: BbDesktopServerChoice = {
 
 function createDesktopApi() {
   return createBbDesktopApi({
+    bbAppVersion: "0.50.1",
     lastCheckedAt: null,
     latestVersion: null,
     pendingVersion: null,

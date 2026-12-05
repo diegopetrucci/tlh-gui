@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { ProviderInfo } from "@bb/domain";
+import { formatBbDesktopVersionLabel } from "@bb/desktop-contract";
 import { Button } from "@bb/shared-ui/button";
 import {
   HoverCard,
@@ -12,6 +13,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@bb/shared-ui/popover";
 import { useResponsiveOverlayBehavior } from "@bb/shared-ui/responsive-overlay";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { formatAppUpdateRevision } from "@/components/app-update/app-update-presentation";
+import { localShellOwnsDesktopServer } from "@/components/app-update/local-desktop-shell";
 import { useStartAppUpdate } from "@/components/app-update/useStartAppUpdate";
 import { PluginIcon } from "@/components/plugin/PluginIcon";
 import { useProviderCliInstallRunner } from "@/components/provider-cli/provider-cli-install";
@@ -21,7 +23,11 @@ import { SIDEBAR_FOOTER_ACTION_CLASS } from "@bb/shared-ui/sidebar-row-classes";
 import { SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar.js";
 import { useAppUpdateStatus } from "@/hooks/queries/app-update-queries";
 import { usePluginUpdateJobs } from "@/hooks/queries/plugin-update-job-queries";
-import { useSystemProviders } from "@/hooks/queries/system-queries";
+import {
+  useSystemConfig,
+  useSystemProviders,
+} from "@/hooks/queries/system-queries";
+import { useHostDaemon } from "@/hooks/useHostDaemon";
 import { useDesktopUpdateInfo } from "@/hooks/useDesktopUpdateInfo";
 import { useMachineAttention } from "@/hooks/useMachineAttention";
 import { useStartPluginUpdates } from "@/hooks/useStartPluginUpdates";
@@ -62,33 +68,59 @@ export function SidebarUpdatesBadge({ onNavigate }: SidebarUpdatesBadgeProps) {
       appUpdate.desktopUpdateSupported === true);
   const desktopCanRelaunch =
     inventory.desktopUpdateReady && desktopApi !== null;
+  const desktopInfo = inventory.desktopInfo ?? null;
+  const { localDaemonHostId } = useHostDaemon();
+  const serverPrimaryHostId = useSystemConfig().data?.primaryHostId ?? null;
+  const localShellOwnsServer = localShellOwnsDesktopServer({
+    appUpdate,
+    localDaemonHostId,
+    serverPrimaryHostId,
+  });
   const bbNeedsAttention =
     inventory.appUpdateAvailable || inventory.desktopUpdateReady;
-  const bb: SidebarBbUpdate | null =
-    bbNeedsAttention || serverCanApply
-      ? {
-          version:
-            appUpdate?.available != null
-              ? formatAppUpdateRevision(appUpdate.available)
-              : resolveReleaseUpdateVersion({
-                  isDesktop,
-                  desktopInfo: inventory.desktopInfo,
-                  appUpdate,
-                  systemVersion: inventory.systemVersion,
-                }),
-          currentVersion:
-            appUpdate !== undefined
+  const serverHasTarget =
+    appUpdate !== undefined &&
+    (appUpdate.available !== null || appUpdate.blocked !== null);
+  const useLocalShell = !serverHasTarget && desktopCanRelaunch;
+  const bbSource: SidebarBbUpdate | null = useLocalShell
+    ? {
+        version: resolveReleaseUpdateVersion({
+          isDesktop: true,
+          desktopInfo,
+          appUpdate: undefined,
+          systemVersion: undefined,
+        }),
+        currentVersion:
+          desktopInfo === null
+            ? null
+            : formatBbDesktopVersionLabel(desktopInfo),
+        installsWhenIdle: false,
+        restarting: false,
+        restartLabel: "Restart now",
+      }
+    : {
+        version:
+          appUpdate?.available != null
+            ? formatAppUpdateRevision(appUpdate.available)
+            : resolveReleaseUpdateVersion({
+                isDesktop,
+                desktopInfo: inventory.desktopInfo,
+                appUpdate,
+                systemVersion: inventory.systemVersion,
+              }),
+        currentVersion:
+          desktopInfo !== null &&
+          (appUpdate === undefined || localShellOwnsServer)
+            ? formatBbDesktopVersionLabel(desktopInfo)
+            : appUpdate !== undefined
               ? formatAppUpdateRevision(appUpdate.current)
-              : (inventory.desktopInfo?.version ??
-                inventory.systemVersion?.currentVersion ??
-                null),
-          installsWhenIdle: serverCanApply && appUpdate.autoUpdate,
-          restarting:
-            appUpdate !== undefined && appUpdate.activity.phase !== "idle",
-          restartLabel:
-            serverCanApply || desktopCanRelaunch ? "Restart now" : null,
-        }
-      : null;
+              : (inventory.systemVersion?.currentVersion ?? null),
+        installsWhenIdle: serverCanApply && appUpdate.autoUpdate,
+        restarting:
+          appUpdate !== undefined && appUpdate.activity.phase !== "idle",
+        restartLabel: serverCanApply ? "Restart now" : null,
+      };
+  const bb = bbNeedsAttention || serverCanApply ? bbSource : null;
   const model = buildSidebarUpdateModel({
     bb,
     machines: inventory.machines,
@@ -110,10 +142,10 @@ export function SidebarUpdatesBadge({ onNavigate }: SidebarUpdatesBadgeProps) {
   }
 
   function restartBb(): void {
-    if (serverCanApply) {
+    if (useLocalShell) {
+      void desktopApi?.installUpdate();
+    } else if (serverCanApply) {
       appUpdateStart.start();
-    } else if (desktopApi !== null) {
-      void desktopApi.installUpdate();
     }
   }
 

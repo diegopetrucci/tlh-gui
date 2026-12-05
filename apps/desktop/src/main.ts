@@ -188,6 +188,7 @@ import {
 } from "./desktop-about-panel.js";
 import { registerDesktopContextMenu } from "./desktop-context-menu.js";
 import {
+  getDesktopBbAppVersion,
   getDesktopVersion,
   resolveBbDesktopPlatform,
 } from "./desktop-platform.js";
@@ -500,6 +501,7 @@ function resolveDesktopUpdateFeedUrl(
 function readDesktopAboutFacts(applicationName: string): DesktopAboutFacts {
   return {
     applicationName,
+    bbAppVersion: getDesktopBbAppVersion(process.env.BB_DESKTOP_BB_APP_VERSION),
     buildDate: process.env.BB_DESKTOP_BUILD_DATE ?? "",
     channel: DESKTOP_RELEASE_CHANNEL,
     commit: process.env.BB_DESKTOP_COMMIT ?? "",
@@ -3033,6 +3035,9 @@ async function runDesktopApp(): Promise<void> {
   builtinServerUrl = serverUrl;
   desktopBridgePath = bridgePath;
   const desktopVersion = getDesktopVersion(process.env.BB_DESKTOP_VERSION);
+  const desktopBbAppVersion = getDesktopBbAppVersion(
+    process.env.BB_DESKTOP_BB_APP_VERSION,
+  );
   const desktopPlatform = resolveBbDesktopPlatform(process.platform);
   const desktopUpdateFeedUrl = resolveDesktopUpdateFeedUrl({
     env: process.env,
@@ -3150,6 +3155,7 @@ async function runDesktopApp(): Promise<void> {
     platform: desktopPlatform,
   });
   desktopUpdateService = createDesktopUpdateService({
+    bbAppVersion: desktopBbAppVersion,
     channel: DESKTOP_RELEASE_CHANNEL,
     currentVersion: desktopVersion,
     enabled:
@@ -3160,6 +3166,7 @@ async function runDesktopApp(): Promise<void> {
     platform: desktopPlatform,
   });
   desktopAutoUpdateService = createDesktopAutoUpdateService({
+    bbAppVersion: desktopBbAppVersion,
     currentVersion: desktopVersion,
     enabled:
       desktopUpdateSupport.autoUpdate &&

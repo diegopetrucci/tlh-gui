@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { bbDesktopInfoSchema } from "../src/info.js";
+import {
+  bbDesktopInfoSchema,
+  formatBbDesktopVersionLabel,
+} from "../src/info.js";
 
 const baseInfo = {
+  bbAppVersion: "0.50.1",
   lastCheckedAt: null,
   latestVersion: "0.0.32",
   pendingVersion: null,
@@ -26,6 +30,29 @@ describe("bbDesktopInfoSchema", () => {
         lastCheckedAt: "2026-05-21T00:00:00.000Z",
       }).success,
     ).toBe(true);
+  });
+
+  it("tolerates an older shell that omits the bundled bb-app version", () => {
+    const { bbAppVersion: _bbAppVersion, ...withoutBbAppVersion } = baseInfo;
+    const parsed = bbDesktopInfoSchema.safeParse(withoutBbAppVersion);
+    expect(parsed.success).toBe(true);
+    expect(parsed.data?.bbAppVersion).toBeUndefined();
+  });
+
+  it("rejects an empty bb-app version", () => {
+    expect(
+      bbDesktopInfoSchema.safeParse({ ...baseInfo, bbAppVersion: "" }).success,
+    ).toBe(false);
+  });
+
+  it("formats the short label when the bb-app version is absent", () => {
+    expect(formatBbDesktopVersionLabel({ version: "0.1.0" })).toBe("tlh 0.1.0");
+  });
+
+  it("formats the tlh desktop version with its bb base", () => {
+    expect(
+      formatBbDesktopVersionLabel({ bbAppVersion: "0.50.1", version: "0.1.0" }),
+    ).toBe("tlh 0.1.0 (based on bb 0.50.1)");
   });
 
   it("rejects an unknown download state", () => {
