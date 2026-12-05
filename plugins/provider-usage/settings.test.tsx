@@ -197,6 +197,59 @@ describe("UsageSettingsContent", () => {
     expect(html.match(/Resets in/g)).toHaveLength(3);
   });
 
+  it("renders a host account's source label as the title with the email beneath it", () => {
+    const hostAccount = (
+      id: string,
+      accountLabel: string,
+      accountEmail: string | null,
+    ): UsageProvider => ({
+      ...account(id, "tlh"),
+      id: `tlh-usage:${id}`,
+      accountLabel,
+      displayName: "TLH",
+      usage: {
+        status: "ok",
+        accountEmail,
+        planLabel: null,
+        windows: [
+          {
+            label: "Weekly limit",
+            usedPercent: 42,
+            resetsAt: null,
+            cost: null,
+          },
+        ],
+      },
+    });
+    const html = renderContent({
+      machines: [
+        machine("host", [
+          hostAccount("claude", "Claude", "claude@example.com"),
+          hostAccount("chatgpt", "ChatGPT", "chatgpt@example.com"),
+        ]),
+      ],
+    });
+    expect(
+      [...html.matchAll(/<h3[^>]*>(.*?)<\/h3>/g)].map((m) => m[1]),
+    ).toEqual(["Claude", "ChatGPT"]);
+    const rows = html.split(/<h3[^>]*>/u).slice(1);
+    expect(rows[0]).toContain("claude@example.com");
+    expect(rows[0]).not.toContain("chatgpt@example.com");
+    expect(rows[1]).toContain("chatgpt@example.com");
+  });
+
+  it("keeps a host account that has no source label on its provider name", () => {
+    const html = renderContent({
+      machines: [
+        machine("host", [{ ...account("local"), accountLabel: null }]),
+      ],
+    });
+    expect(
+      [...html.matchAll(/<h3[^>]*>(.*?)<\/h3>/g)].map((m) => m[1]),
+    ).toEqual(["Codex"]);
+    expect(html).toContain("local@example.com");
+  });
+
   it("renders loading before any source is known", () => {
     expect(renderContent({ loading: true })).toContain("Loading usage…");
   });

@@ -19,7 +19,7 @@ What lives here:
 - `src/host.ts` — the `bb.host` artifact, two surfaces in one file: the
   provider bridge (`src/bridge/`, a thin bridge over `pi --mode rpc` plus the
   bb extension pi loads) and the host entry that answers `resolveNativeRoots`
-  (`src/native-roots.ts`).
+  (`src/native-roots.ts`) and `getTlhUsage` (`src/host-contract.ts`).
 - `src/delta-translation.ts` — pi's session events become bb's thread deltas.
 - `src/bridge/provider-maintenance.ts` — the install gate (`pi --version`
   ≥ 0.84.0) and the install/update actions: install through npm; update a
@@ -63,6 +63,43 @@ under the follow-up composer. The `bb` CLI does not print `tlhStatus`: `bb
 thread log` renders only timeline rows, and its `--json` output returns the raw
 thread events, where the `thread/extensionState/updated` events with kind
 `provider-pi/status` carry the state.
+
+## Subscription usage (`provider/usage`)
+
+`tlh` and `tlh-main` declare `maintenance.usage` (`src/declaration.ts`, from
+`options.maintenance === "tlh"`); `pi` keeps it off. Their usage therefore
+appears in `bb settings usage --json` (`bb.sdk.system.usageLimits()`) and in
+the Usage card. The bridge answers `provider/usage` from `tlh usage --json`
+(`src/bridge/provider-usage.ts`, collector `src/bridge/tlh-usage.ts`) and needs
+a TLH release that includes `tlh usage` and advertises the wrapper's
+`usage-json` capability in `<command> version --json`: without the capability
+it reports "Update TLH to see usage." and never runs the command, and a
+missing command reports `not_installed`. Known limitation: with an old TLH
+the card shows its generic error, while `bb settings usage --json` shows
+"Update TLH to see usage."
+
+Accounts arrive ordered anthropic then openai-codex; the top-level result is
+the first account that is `ok`, else the first account, else
+`unauthenticated`. Every account also travels as `usage.accounts`
+(`{ issuer, accountKey, observedAt, usage }`), which the protocol passes
+through additively without a version bump.
+
+The card and settings page rows come from this plugin's own usage source
+(`src/usage-source.ts`, registered from `server.ts` with a byte-identical copy
+of provider-usage's contract in `src/usage-contract.ts`): two fixed rows per
+machine and TLH flavor, `Claude` (anthropic) and `ChatGPT` (openai-codex),
+each measured through the host entry's `getTlhUsage` for that issuer only
+(`src/host-contract.ts` merges that contract with
+`experimental_nativeRootsHostContract`). An issuer with no TLH login is hidden,
+an `ok` row is reused for 60 seconds unless refreshed, and a rate-limited
+account is not asked again until its retry window.
+
+bb runs only `tlh usage --json`: it never reads TLH's auth files and never
+refreshes TLH tokens, so reading usage cannot change TLH login state. Inspect
+it with `bb settings usage --json --machine <id-or-name>` for the host-local
+view and
+`bb plugin rpc inspect provider-pi provider-usage.v1.listResources --json` for
+the card's rows.
 
 ## Skills
 

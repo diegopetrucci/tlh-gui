@@ -65,7 +65,10 @@ its tlh-main CLI is installed) and pi (upstream Pi, shown only where its pi CLI
 is installed). Select one with `bb thread spawn --provider <id>`; `bb provider
 list` shows which are available on a machine. BB_PI_BRIDGE_COMMAND and
 BB_PI_BRIDGE_ARGS override the launch command for pi only; tlh and tlh-main
-always run their own CLI.
+always run their own CLI. tlh and tlh-main also report subscription usage: the
+Usage card, the usage page under Settings, and `bb settings usage` show a
+Claude row and a ChatGPT row per machine when the installed TLH includes
+`tlh usage`. An older TLH reports that it needs an update; pi reports no usage.
 
 Enabling and disabling providers
 

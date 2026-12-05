@@ -78,6 +78,7 @@ import {
   piNotInstalledMessage,
   resetPiInstallGateForTests,
 } from "./provider-maintenance.js";
+import { getPiProviderUsage } from "./provider-usage.js";
 import { createPiCommandListMemo, listPiCommands } from "./commands.js";
 import {
   closeAllPiCatalogs,
@@ -643,7 +644,7 @@ async function handleRequest(
       await handleProviderHealth(request.id, request.params);
       break;
     case "provider/usage":
-      sendResult(request.id, { supported: false });
+      sendResult(request.id, await getPiProviderUsage(bridgeOptions));
       break;
     case "provider/installation/status":
       sendResult(

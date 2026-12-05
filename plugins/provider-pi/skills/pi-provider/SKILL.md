@@ -12,6 +12,18 @@ Provider confirmation determines whether the operation completed.
 
 Use the target host's provider catalog for available models and execution options.
 
+## Subscription usage
+
+`tlh` and `tlh-main` report TLH subscription usage; `pi` reports none. It needs
+a TLH release that includes `tlh usage`, and an older TLH reports "Update TLH
+to see usage." Inspect it without the app with
+`bb settings usage --json --machine <id-or-name>` for the host-local provider
+view, or
+`bb plugin rpc inspect provider-pi provider-usage.v1.listResources --json` for
+the Usage card's rows (one Claude row and one ChatGPT row per machine and TLH
+flavor). Reading usage never changes TLH login state: bb runs only
+`tlh usage --json` and never reads TLH auth files or refreshes its tokens.
+
 ## Provider ids
 
 The plugin supplies three providers: `tlh` (The Last Harness; always shown and

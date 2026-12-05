@@ -130,11 +130,12 @@ function resourceProvider(
   const metadata = providers.find(
     (provider) => provider.id === resource.providerId,
   );
+  const displayName = metadata?.displayName ?? resource.providerId;
   return {
     ...normalizedProvider(
       metadata ?? {
         id: resource.providerId,
-        displayName: resource.providerId,
+        displayName,
         logoUrl: null,
       },
       measurement?.usage,
@@ -151,7 +152,9 @@ function resourceProvider(
     accountLabel:
       resource.scope.kind === "shared"
         ? (measurement?.usage.accountEmail ?? resource.label)
-        : null,
+        : resource.label === displayName
+          ? null
+          : resource.label,
   };
 }
 

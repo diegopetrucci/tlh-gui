@@ -58,6 +58,7 @@ const versionJsonSchema = z.object({
     .transform((value) =>
       value !== null && REPO_RE.test(value) ? value : null,
     ),
+  capabilities: z.array(z.string()).catch([]).default([]),
   agentDir: z.string(),
 });
 
@@ -110,7 +111,7 @@ async function probeTlhPiVersion(
   return versionFrom(stdout);
 }
 
-async function probeTlhVersionJson(
+export async function probeTlhVersionJson(
   options: PiBridgeOptions,
 ): Promise<TlhVersionJson | null> {
   const launch = resolvePiLaunch(process.env, options);

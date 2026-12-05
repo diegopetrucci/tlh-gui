@@ -5,6 +5,7 @@ import {
 } from "@get-bb/plugin-sdk/testing";
 import plugin from "./server.js";
 import { usageListMethod, usageFetchMethod } from "./usage-source-contract.js";
+import { usageSnapshotSchema } from "./usage-schema.js";
 
 it("lists cheaply, fetches only the selected source/provider, preserves failed measurements, and evicts removed resources", async () => {
   let enabled = true;
@@ -351,6 +352,111 @@ it("collapses known account observations per machine, preserves unknown identiti
       ],
     });
     expect(JSON.stringify(snapshot)).not.toContain("81");
+  } finally {
+    await harness.lifecycle.dispose();
+  }
+});
+
+it("labels host-scoped accounts by source label unless it repeats the provider name", async () => {
+  const hostResource = (id: string, providerId: string, label: string) => ({
+    id,
+    providerId,
+    label,
+    scope: { kind: "host" as const, hostId: "host", hostName: "Machine" },
+  });
+  const { bb, harness } = createFakePluginHost({
+    sdk: {
+      system: { config: async () => ({ primaryHostId: null }) },
+      hosts: {
+        list: async () => [
+          makeHostResponse({
+            id: "host",
+            name: "Machine",
+            status: "connected",
+          }),
+        ],
+      },
+      providers: {
+        list: async () => [
+          { id: "tlh", displayName: "TLH", logoUrl: null },
+          { id: "codex", displayName: "Codex", logoUrl: null },
+        ],
+      },
+      plugins: {
+        experimental_discoverRpc: async () => [
+          {
+            pluginId: "tlh-usage",
+            displayName: "TLH usage",
+            method: usageListMethod,
+          },
+          {
+            pluginId: "pool",
+            displayName: "Account Pooler",
+            method: usageListMethod,
+          },
+        ],
+        callRpc: vi.fn(async ({ pluginId, method, input }) => {
+          if (method === usageListMethod)
+            return pluginId === "tlh-usage"
+              ? {
+                  resources: [
+                    hostResource("claude", "tlh", "Claude"),
+                    hostResource("chatgpt", "tlh", "ChatGPT"),
+                    hostResource("codex", "codex", "Codex"),
+                    hostResource("bare", "unlisted", "unlisted"),
+                  ],
+                }
+              : {
+                  label: "Account Pooler",
+                  resources: [
+                    {
+                      id: "work",
+                      providerId: "codex",
+                      label: "work@example.com",
+                      scope: { kind: "shared" as const },
+                    },
+                  ],
+                };
+          return {
+            accountKey: input.resourceId === "work" ? "openai:work" : null,
+            observedAt: 123,
+            usage: {
+              status: "ok",
+              accountEmail:
+                input.resourceId === "work" ? "work@example.com" : null,
+              planLabel: null,
+              windows: [],
+            },
+          };
+        }),
+      },
+    },
+  });
+  try {
+    plugin(bb);
+    const snapshot = usageSnapshotSchema.parse(
+      await harness.behavior.callRpc("getUsage", {
+        force: false,
+        machineIds: null,
+        providerIds: ["tlh", "codex", "unlisted"],
+        maxAgeMs: 60_000,
+      }),
+    );
+    expect(
+      snapshot.machines.flatMap((machine) =>
+        machine.providers.map((provider) => [
+          machine.id,
+          provider.id,
+          provider.accountLabel,
+        ]),
+      ),
+    ).toEqual([
+      ["host", "tlh-usage:claude", "Claude"],
+      ["host", "tlh-usage:chatgpt", "ChatGPT"],
+      ["host", "tlh-usage:codex", null],
+      ["host", "tlh-usage:bare", null],
+      ["source:pool", "pool:work", "work@example.com"],
+    ]);
   } finally {
     await harness.lifecycle.dispose();
   }

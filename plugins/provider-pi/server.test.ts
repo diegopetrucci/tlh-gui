@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import piPlugin from "./server.js";
+import { usageFetchMethod, usageListMethod } from "./src/usage-contract.js";
 
 function registeredDeclaration() {
   const host = createFakePluginHost({ pluginId: "provider-pi" });
@@ -35,5 +36,21 @@ describe("the pi plugin's skill roots", () => {
       ],
     });
     expect(declaration.experimental_resolvesNativeRoots).toBe(true);
+  });
+});
+
+describe("the pi plugin's usage source", () => {
+  it("publishes the provider-usage contract so the card can list and measure its rows", () => {
+    const host = createFakePluginHost({ pluginId: "provider-pi" });
+    piPlugin(host.bb);
+    expect(
+      host.harness.registrations.experimental_publishedRpcMethods.map(
+        (method) => method.method,
+      ),
+    ).toEqual([usageListMethod, usageFetchMethod]);
+    expect(host.harness.registrations.rpcMethods).toEqual([
+      usageListMethod,
+      usageFetchMethod,
+    ]);
   });
 });

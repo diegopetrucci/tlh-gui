@@ -2,6 +2,12 @@
 
 ## Unreleased (tlh-gui)
 
+### Provider usage
+
+- The Usage card and the usage page under bb settings now show TLH subscription usage: a Claude row and a ChatGPT row per machine and TLH flavor, with plan, windows and reset times, and `bb settings usage --json` lists the same accounts. This needs a TLH release that includes `tlh usage`; with an older TLH the Usage card shows its generic error and only `bb settings usage --json` reports "Update TLH to see usage.", and an issuer you have not logged in to TLH is left out. bb only runs `tlh usage --json`: it never reads TLH's login files or refreshes its tokens, so a usage read cannot log you out or renew a session. Only when TLH reported no subscription logins at all may a later login need an app restart before its row appears in the card.
+- On the usage page, a row for a machine is now titled with the account it belongs to (Claude, ChatGPT) and shows the account email beneath it.
+- The usage button still starts in the sidebar footer's More menu; move it back to the footer row with Settings > Appearance > Sidebar footer. Add `--machine <id-or-name>` to `bb settings usage` to read another machine.
+
 ## 0.1.0
 
 First public tlh desktop release, based on bb 0.50.1 (macOS Apple Silicon, signed and notarized).

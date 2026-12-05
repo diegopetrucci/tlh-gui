@@ -558,6 +558,80 @@ it.each([
   await mounted.lifecycle.dispose();
 });
 
+it("titles host accounts by their source label with the email beneath", async () => {
+  const hostAccount = (
+    id: string,
+    accountLabel: string,
+    accountEmail: string,
+  ): UsageProvider => ({
+    id,
+    providerId: "tlh",
+    accountLabel,
+    displayName: "TLH",
+    logoUrl: null,
+    icon: null,
+    strings: { iconTint: null },
+    signInHint: "Sign in.",
+    expiredHint: "Sign in again.",
+    usage: {
+      status: "ok",
+      accountEmail,
+      planLabel: null,
+      windows: [
+        {
+          label: "Weekly limit",
+          usedPercent: 42,
+          resetsAt: null,
+          cost: null,
+        },
+      ],
+    },
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({
+        ok: true,
+        result: {
+          machines: [
+            {
+              id: "host-m4",
+              displayName: "M4",
+              status: "connected",
+              error: null,
+              providers: [
+                hostAccount("tlh-usage:claude", "Claude", "claude@example.com"),
+                hostAccount(
+                  "tlh-usage:chatgpt",
+                  "ChatGPT",
+                  "chatgpt@example.com",
+                ),
+              ],
+            },
+          ],
+        },
+      }),
+    ),
+  );
+  const app = await loadPluginApp(() => import("./app"));
+  const mounted = await mountPluginContentScripts(app, {
+    pluginId: "bb--provider-usage",
+  });
+  const item = app.experimentalSidebarFooterItems[0];
+  if (item?.kind !== "disclosure") throw new Error("missing disclosure");
+  const slot = renderSlot(
+    item,
+    { dismiss: vi.fn() },
+    { pluginId: "bb--provider-usage" },
+  );
+  await waitFor(() => expect(slot.getByText("Claude")).toBeTruthy());
+  expect(slot.getByText("ChatGPT")).toBeTruthy();
+  expect(slot.getByText("claude@example.com")).toBeTruthy();
+  expect(slot.getByText("chatgpt@example.com")).toBeTruthy();
+  expect(slot.queryByText("TLH")).toBeNull();
+  await mounted.lifecycle.dispose();
+});
+
 it("keeps a measured refresh when an older snapshot response arrives late", async () => {
   const account = (usage: UsageProvider["usage"]): UsageProvider => ({
     id: "account",
