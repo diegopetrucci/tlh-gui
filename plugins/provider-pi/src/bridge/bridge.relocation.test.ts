@@ -16,6 +16,7 @@ import {
   startFakePiBridge,
   type FakePiBridgeHarness,
 } from "./test-support.js";
+import { DEFAULT_PI_BRIDGE_OPTIONS } from "../bridge-options.js";
 
 let harness: FakePiBridgeHarness | undefined;
 
@@ -155,6 +156,7 @@ export default function (pi) {
         harness.sessionDir,
       ],
       recordThreadId: null,
+      bridgeOptions: DEFAULT_PI_BRIDGE_OPTIONS,
       onEvent: () => undefined,
       onChannelMessage: () => undefined,
       onExit: () => undefined,

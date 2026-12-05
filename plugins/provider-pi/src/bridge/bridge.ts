@@ -1041,6 +1041,7 @@ async function handleThreadConstruction(
         extensionPath: requireExtensionPath(),
         scratchDir: requireScratchDir(),
         recordThreadId: threadId,
+        bridgeOptions,
       });
     }
     await constructPiThreadSession(threadId, nextProviderThreadId, params);
@@ -1086,6 +1087,7 @@ async function handleThreadFork(
       extensionPath: requireExtensionPath(),
       scratchDir: requireScratchDir(),
       recordThreadId: params.threadId,
+      bridgeOptions,
     });
   } catch (error) {
     rmSync(targetSessionFile, { force: true });
