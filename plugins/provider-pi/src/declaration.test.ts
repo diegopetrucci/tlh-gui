@@ -20,3 +20,24 @@ describe("provider icon declarations", () => {
     });
   });
 });
+
+describe("maintenance usage declaration", () => {
+  it.each(["tlh", "tlh-main"] as const)(
+    "%s reports subscription usage",
+    (flavor) => {
+      expect(piProviderDeclaration(flavor).maintenance).toMatchObject({
+        health: true,
+        usage: true,
+        installation: true,
+      });
+    },
+  );
+
+  it("keeps usage off for plain pi", () => {
+    expect(piProviderDeclaration("pi").maintenance).toMatchObject({
+      health: true,
+      usage: false,
+      installation: true,
+    });
+  });
+});

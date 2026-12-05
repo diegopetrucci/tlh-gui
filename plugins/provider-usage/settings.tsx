@@ -135,7 +135,8 @@ function UsageWindowRow({ window }: { window: UsageWindow }) {
 }
 
 interface ProviderUsageBlockProps {
-  accountLabel?: string;
+  title: string;
+  email: string | null;
   config: ProviderConfig;
   usage: ProviderUsage | undefined;
   isLoading: boolean;
@@ -209,15 +210,15 @@ function UsageLocationPicker({
 }
 
 function ProviderUsageBlock({
-  accountLabel,
+  title,
+  email,
   config,
   usage,
   isLoading,
   isError,
 }: ProviderUsageBlockProps) {
   const planLabel = usage?.status === "ok" ? usage.planLabel : null;
-  const accountEmail =
-    accountLabel ?? (usage?.status === "ok" ? usage.accountEmail : null);
+  const secondary = email !== null && email !== title ? email : null;
   const headingId = useId();
   const showsUsageWindows =
     !isError && usage?.status === "ok" && usage.windows.length > 0;
@@ -241,15 +242,15 @@ function ProviderUsageBlock({
               id={headingId}
               className="text-sm font-semibold text-foreground"
             >
-              {config.name}
+              {title}
             </h3>
-            {accountEmail && accountEmail !== config.name ? (
+            {secondary ? (
               <p className="truncate text-xs text-muted-foreground">
-                {accountEmail}
+                {secondary}
               </p>
             ) : null}
             {!showsUsageWindows ? (
-              <div className={accountEmail ? "mt-1.5" : undefined}>
+              <div className={secondary ? "mt-1.5" : undefined}>
                 <ProviderUsageBody
                   config={config}
                   usage={usage}
@@ -278,11 +279,13 @@ function ProviderUsageBlock({
 
 function UsageResourceGroup({
   config,
+  hostScoped,
   resources,
   isLoading,
   isError,
 }: {
   config: ProviderConfig;
+  hostScoped: boolean;
   resources: UsageProvider[];
   isLoading: boolean;
   isError: boolean;
@@ -290,15 +293,20 @@ function UsageResourceGroup({
   return (
     <div className="py-3.5 first:pt-0 last:pb-0">
       {resources.map((resource) => {
-        const email =
-          resource.usage?.status === "ok"
-            ? (resource.usage.accountEmail ?? resource.accountLabel)
-            : resource.accountLabel;
+        const accountEmail =
+          resource.usage?.status === "ok" ? resource.usage.accountEmail : null;
         const usage = resource.usage ?? undefined;
         return (
           <ProviderUsageBlock
             key={resource.id}
-            accountLabel={email ?? undefined}
+            title={
+              hostScoped ? (resource.accountLabel ?? config.name) : config.name
+            }
+            email={
+              hostScoped
+                ? accountEmail
+                : (accountEmail ?? resource.accountLabel)
+            }
             config={config}
             usage={usage}
             isLoading={isLoading}
@@ -315,7 +323,10 @@ function ProviderUsageBody({
   usage,
   isLoading,
   isError,
-}: ProviderUsageBlockProps) {
+}: Pick<
+  ProviderUsageBlockProps,
+  "config" | "usage" | "isLoading" | "isError"
+>) {
   if (isError) {
     return (
       <p className="text-xs text-muted-foreground">
@@ -383,6 +394,7 @@ export function UsageSettingsContent({
   onRefresh: () => void;
 }) {
   const selected = selectUsageMachine(machines, selectedId, null);
+  const hostScoped = selected !== null && !selected.id.startsWith("source:");
   const groups = new Map<string, UsageProvider[]>();
   for (const provider of selected?.providers ?? []) {
     if (provider.usage?.status === "not_installed") continue;
@@ -477,6 +489,7 @@ export function UsageSettingsContent({
                   provider,
                 }}
                 resources={resources}
+                hostScoped={hostScoped}
                 isLoading={loading}
                 isError={error || Boolean(selected?.error)}
               />

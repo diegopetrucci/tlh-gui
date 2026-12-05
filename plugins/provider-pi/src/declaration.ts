@@ -35,7 +35,11 @@ export function piProviderDeclaration(
     strings: flavorStrings(flavor),
     experimental_visibility: flavor === "tlh" ? "always" : "installed",
     experimental_bridgeOptions: { ...options },
-    maintenance: { health: true, usage: false, installation: true },
+    maintenance: {
+      health: true,
+      usage: options.maintenance === "tlh",
+      installation: true,
+    },
     env: { passthrough: ["BB_PI_BRIDGE_COMMAND", "BB_PI_BRIDGE_ARGS"] },
     capabilities: {
       supportsServiceTier: false,
