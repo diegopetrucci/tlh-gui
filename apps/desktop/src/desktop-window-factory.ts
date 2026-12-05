@@ -24,6 +24,7 @@ import {
   MACOS_TRAFFIC_LIGHT_SIZE_PX,
   MACOS_TRAFFIC_LIGHT_TOP_INSET_PX,
 } from "@bb/desktop-contract";
+import { TLH_PRODUCT_NAME } from "./tlh-brand.js";
 import { BB_DESKTOP_ZOOM_CHANGED_CHANNEL } from "./desktop-update-ipc.js";
 
 type DesktopWindowIcon = BrowserWindowConstructorOptions["icon"];
@@ -217,7 +218,7 @@ function createWindowOptions(
     minHeight: MIN_WINDOW_HEIGHT,
     minWidth: MIN_WINDOW_WIDTH,
     show: false,
-    title: "bb",
+    title: TLH_PRODUCT_NAME,
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,

@@ -35,6 +35,11 @@ import { ThreadTerminalView } from "@/components/thread/terminal/ThreadTerminalV
 import { appToast } from "@/components/ui/app-toast";
 import { setToasterCompactPlacement } from "@/components/ui/app-toast-runtime";
 import { restartSystemProviderStatesLoad } from "@/hooks/cache-owners/system-cache-effects";
+import {
+  onboardingAgentIds,
+  onboardingAgentStates,
+  onboardingTlhReady,
+} from "./onboarding-agent-visibility";
 import { useRefetchAfterFirstLoad } from "./useRefetchAfterFirstLoad";
 import {
   useHostDiscoveredRepos,
@@ -65,6 +70,7 @@ import {
 } from "@/hooks/queries/thread-terminal-queries";
 import { useDesktopWindowState } from "@/hooks/useDesktopWindowState";
 import { useHostDaemon } from "@/hooks/useHostDaemon";
+import { useLatestRef } from "@/hooks/useLatestRef";
 import { useQuickCreateProjectController } from "@/hooks/useQuickCreateProject";
 import {
   getBbDesktopInfo,
@@ -72,6 +78,7 @@ import {
 } from "@/lib/bb-desktop";
 import { decodeBase64Bytes } from "@/lib/base64-bytes";
 import { copyToClipboardWithToast } from "@/lib/clipboard";
+import { TLH_PRODUCT_NAME } from "@/lib/tlh-brand";
 import { sdk } from "@/lib/sdk";
 import { formatRelativeTime } from "@/lib/relative-time";
 import { openUrlInExternalBrowser } from "@/lib/url-open-routing";
@@ -358,6 +365,8 @@ function AgentStepContainer({
   noHost,
   hostName,
   loadRecords,
+  autoAdvanceAllowed,
+  onAutoAdvance,
   onContinue,
 }: {
   chrome: StepChrome;
@@ -367,7 +376,9 @@ function AgentStepContainer({
   noHost: boolean;
   hostName: string | null;
   loadRecords: StepLoadRecords;
-  onContinue: () => void;
+  autoAdvanceAllowed: boolean;
+  onAutoAdvance: () => void;
+  onContinue: (agentReady: boolean) => void;
 }) {
   const statesQuery = useSystemProviderStates({
     enabled: hostId !== null,
@@ -385,7 +396,10 @@ function AgentStepContainer({
   const { refetch: refetchStates } = statesQuery;
   const { mutate: closeTerminalMutate } = closeTerminal;
   const { mutateAsync: createTerminalAsync } = createTerminal;
-  const states = statesQuery.data?.providers;
+  const states = useMemo(
+    () => onboardingAgentStates(statesQuery.data?.providers),
+    [statesQuery.data?.providers],
+  );
   const statesLoading =
     hostId !== null && states === undefined && !statesQuery.isError;
   const statesLoad = useLoadTimedOut(
@@ -395,11 +409,13 @@ function AgentStepContainer({
   const catalogQuery = useSystemProviderCatalog();
   const checkedProviderIds = useMemo(
     () =>
-      (catalogQuery.data ?? [])
-        .filter(
-          (entry) => entry.enabled && entry.pluginEnabled && entry.available,
-        )
-        .map((entry) => entry.id),
+      onboardingAgentIds(
+        (catalogQuery.data ?? [])
+          .filter(
+            (entry) => entry.enabled && entry.pluginEnabled && entry.available,
+          )
+          .map((entry) => entry.id),
+      ),
     [catalogQuery.data],
   );
   const checks = useHostProviderStatesAsTheyLoad({
@@ -454,6 +470,16 @@ function AgentStepContainer({
   const shownStates = rows?.flatMap((row) =>
     row.kind === "agent" ? [row.state] : [],
   );
+  const tlhRowReady = onboardingTlhReady(shownStates);
+  const onAutoAdvanceRef = useLatestRef(onAutoAdvance);
+  const autoAdvanceConsumedRef = useRef(false);
+  useEffect(() => {
+    if (autoAdvanceConsumedRef.current || !autoAdvanceAllowed || !tlhRowReady) {
+      return;
+    }
+    autoAdvanceConsumedRef.current = true;
+    onAutoAdvanceRef.current();
+  }, [autoAdvanceAllowed, onAutoAdvanceRef, tlhRowReady]);
   const recheck = (providerIds: readonly string[]) => {
     if (hostId === null || providerIds.length === 0) return;
     void recheckHostProviderStates({ queryClient, hostId, providerIds });
@@ -672,7 +698,7 @@ function AgentStepContainer({
       step="agent"
       {...STEP_COPY.agent}
       primaryDisabled={statesLoading && !statesLoad.timedOut}
-      onPrimary={onContinue}
+      onPrimary={() => onContinue(hasReadyAgent(shownStates))}
     >
       <AgentStep
         machineName={hostName}
@@ -866,7 +892,7 @@ function ProjectsStepContainer({
             : reposQuery.isError
               ? {
                   kind: "error",
-                  message: "bb couldn't scan this computer for git repos.",
+                  message: `${TLH_PRODUCT_NAME} couldn't scan this computer for git repos.`,
                 }
               : { kind: "results", truncated: reposQuery.data.truncated }
         }
@@ -1223,6 +1249,16 @@ export function OnboardingFlow({
   onClose: (lastStep: OnboardingStepId) => void;
 }) {
   const [step, setStep] = useState(initialStep);
+  const [agentStepVisit, setAgentStepVisit] = useState<
+    "notVisited" | "visiting" | "left"
+  >(() => (initialStep === "agent" ? "visiting" : "notVisited"));
+  const showStep = (next: OnboardingStepId) => {
+    setStep(next);
+    setAgentStepVisit((current) => {
+      if (next === "agent") return current === "left" ? "left" : "visiting";
+      return current === "visiting" ? "left" : current;
+    });
+  };
   const onPhone = useMediaQuery(ONBOARDING_PHONE_QUERY);
   useEffect(() => {
     setToasterCompactPlacement(onPhone);
@@ -1333,11 +1369,11 @@ export function OnboardingFlow({
       windowState,
     }),
     skippedSteps: skippedStepIds(stepOutcomes),
-    onSelectStep: setStep,
+    onSelectStep: showStep,
   };
   const goTo = (offset: number) => () => {
     const next = STEP_ORDER[STEP_ORDER.indexOf(step) + offset];
-    if (next !== undefined) setStep(next);
+    if (next !== undefined) showStep(next);
   };
   const advance = (outcome: StepOutcome) => () => {
     setStepOutcomes((current) => new Map(current).set(step, outcome));
@@ -1362,9 +1398,11 @@ export function OnboardingFlow({
           noHost={noHost}
           hostName={primaryHost?.name ?? null}
           loadRecords={loadRecords}
-          onContinue={advance(
-            hasReadyAgent(agentStates) ? "completed" : "skipped",
-          )}
+          autoAdvanceAllowed={agentStepVisit !== "left"}
+          onAutoAdvance={advance("completed")}
+          onContinue={(agentReady) =>
+            advance(agentReady ? "completed" : "skipped")()
+          }
         />
       );
     case "projects":

@@ -12,6 +12,7 @@ import {
   type PluginCatalogSearchEntry,
   usePluginCatalogSearch,
 } from "@/hooks/queries/plugin-catalog-queries";
+import { TLH_BUILTIN_PUBLISHER_LABEL } from "@/lib/tlh-brand";
 import { getPluginsRoutePath } from "@/lib/route-paths";
 import type { AddPluginInitial } from "./AddPluginDialog";
 import { PluginCatalogGrid } from "./PluginCatalogCard";
@@ -93,7 +94,7 @@ export function PluginAuthorPage({
   const official =
     entries.length > 0 &&
     entries.every((entry) => entry.marketplace === "bb-official");
-  const authorName = official ? "BB Official" : author?.name;
+  const authorName = official ? TLH_BUILTIN_PUBLISHER_LABEL : author?.name;
   const installsKnown = entries.some((entry) => entry.installs !== null);
   const sort =
     requestedSort === "most-installed" && !installsKnown ? null : requestedSort;

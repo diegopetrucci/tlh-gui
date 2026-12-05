@@ -77,8 +77,8 @@ function defineUiPreference<Schema extends z.ZodTypeAny>(
 export const uiPreferenceDefinitions = {
   "sidebar.organizationMode": defineUiPreference(
     sidebarOrganizationModeSchema,
-    "chronological",
-    "How the sidebar groups threads: by project, Custom (chronological), or by machine. New installations default to Custom; migrated installations with existing work or preferences fall back to By project.",
+    "project",
+    "How the sidebar groups threads: by project, Custom (chronological), or by machine. New installations group threads by project, and installations with existing work or preferences fall back to By project; only a saved choice changes it.",
   ),
   "sidebar.threadGrouping.environment": defineUiPreference(
     sidebarThreadGroupingSchema,
@@ -122,8 +122,8 @@ export const uiPreferenceDefinitions = {
   ),
   "sidebar.hiddenFooterItems": defineUiPreference(
     uiPreferenceStringListSchema,
-    [],
-    "Sidebar footer actions moved into the More menu.",
+    ["plugin:bb--provider-usage/usage"],
+    "Sidebar footer actions moved into the More menu. Provider usage starts there; only a saved list changes it.",
   ),
   "sidebar.pluginPanelOrder": defineUiPreference(
     uiPreferenceStringListSchema,
@@ -133,7 +133,7 @@ export const uiPreferenceDefinitions = {
   "sidebar.visiblePluginPanels": defineUiPreference(
     uiPreferenceStringListSchema.nullable(),
     null,
-    "Sidebar navigation destinations shown; null shows every destination.",
+    "Sidebar navigation destinations shown; null shows every destination except Plugins, Skills and Automations, which start hidden.",
   ),
   "sidebar.navigationProvider": defineUiPreference(
     uiPreferenceStringSchema.transform((value) =>

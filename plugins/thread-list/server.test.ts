@@ -245,6 +245,45 @@ describe("migration from bb's sidebar preferences", () => {
     ).resolves.toBeUndefined();
   });
 
+  it("skips a legacy organization mode that matches the plugin default", async () => {
+    const { bb, harness } = setup({
+      uiPreferences: {
+        "sidebar.organizationMode": { revision: 0, value: "project" },
+      },
+    });
+    await plugin(bb);
+    await expect(
+      harness.behavior.callRpc("listPreferences", null),
+    ).resolves.toMatchObject({ preferences: { organizationMode: "project" } });
+    await expect(
+      bb.storage.kv.get("preference:organizationMode"),
+    ).resolves.toBeUndefined();
+  });
+
+  it("opens By project when nothing was saved and the migration already ran", async () => {
+    const { bb, harness } = setup();
+    await bb.storage.kv.set("migration:ui-preferences:v1", true);
+    await plugin(bb);
+    await expect(
+      harness.behavior.callRpc("listPreferences", null),
+    ).resolves.toMatchObject({ preferences: { organizationMode: "project" } });
+    await expect(
+      bb.storage.kv.get("preference:organizationMode"),
+    ).resolves.toBeUndefined();
+  });
+
+  it("keeps a saved organization mode", async () => {
+    const { bb, harness } = setup();
+    await bb.storage.kv.set("migration:ui-preferences:v1", true);
+    await bb.storage.kv.set("preference:organizationMode", "chronological");
+    await plugin(bb);
+    await expect(
+      harness.behavior.callRpc("listPreferences", null),
+    ).resolves.toMatchObject({
+      preferences: { organizationMode: "chronological" },
+    });
+  });
+
   it("skips the migration without marking it done when bb cannot be read", async () => {
     const { bb } = setup({ uiPreferencesFail: true });
     expect((await migrateFromUiPreferences(bb)).migrated).toEqual([]);
@@ -344,7 +383,7 @@ describe("bb thread-list prefs", () => {
     ]);
     expect(JSON.parse(reset.stdout)).toEqual({
       key: "organizationMode",
-      value: "chronological",
+      value: "project",
     });
   });
 });

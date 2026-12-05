@@ -2,17 +2,28 @@
 
 ## Unreleased (tlh-gui)
 
+### Branding
+
+- The app now says "tlh" and shows a tangerine tile with a white "tlh" mark: window and page titles, the launch screen, onboarding, Settings > Updates, update prompts and the sidebar update card (which now wraps so both full versions fit), the crash screen, the Windows installer wait screen and the built-in skills rows (which now show the tile and a "Ships with tlh" tooltip). Other "bb" wording stays.
+- Built-in plugins and skills are now labelled "Built in" with the tile instead of "BB Official", and the Built in author avatar no longer loads from GitHub.
+- The desktop app is now named tlh and uses the tangerine tile as its icon. A local build now produces `apps/desktop/release/mac-arm64/tlh.app` instead of `tlh gui.app`. Your data and settings stay in the same folder (the desktop app keeps using its existing profile directory), and your ports, bundle identifier and release file names stay the same.
+
 ### Upstream desktop-v0.50.1 intake
 
 - Updates now catch up to upstream desktop-v0.50.1. Rolling out needs a coordinated host daemon upgrade (protocol 264 to 268) and new database migrations (0153-0158), so back up the database first.
 - Interrupted threads now resume after a restart by default. To turn it off, run `bb settings general resumeThreadsAfterRestart false`. An explicit off setting you already saved is kept.
 - Automatic updates (opt-in, off by default) now wait while a TLH detached background run is active, instead of updating mid-run. Manual updates are unchanged.
 
+### Git
+
+- New worktree branches now start with `tlh/` instead of `bb/` (for example `tlh/fix-login-flow-thr_ab12cd34ef`). Existing branches and worktrees keep their names. An install that already saved a General setting keeps `bb/`; to switch, go to Settings > General > Git > New branch prefix, or run `bb settings general managedBranchPrefix tlh/`.
+
 ### Inbox
 
 - New bundled Inbox plugin: a locked row at the top of the thread list, and a page, collect finished and failed threads that are still unread within about 2 seconds of finishing (a thread you were watching is not added), and questions that are still pending (read or not), with a short summary. They leave when you reply, answer, archive, delete or dismiss them. Use `bb inbox list|dismiss|open`, and see the `inbox` skill.
-- Summaries come from a hidden Pi thread that runs with full permissions, so text in a summarized thread could act with them. To turn summaries off, run `bb plugin config bb--inbox set summaries false`. To remove the Inbox entirely, run `bb plugin disable bb--inbox`.
+- Summaries come from a hidden thread, on Pi or on TLH when Pi is not ready (a saved summarizer model is used only if that provider offers it, and a temporarily unknown provider state is retried), that runs with full permissions, so text in a summarized thread could act with them. To turn summaries off, run `bb plugin config bb--inbox set summaries false`. To remove the Inbox entirely, run `bb plugin disable bb--inbox`.
 - New "Open Inbox" command opens the Inbox with Cmd+I on macOS or Ctrl+I elsewhere. You can rebind it in keyboard settings, and it is in the command palette.
+- While you hold Cmd (Ctrl elsewhere), the Inbox row shows the Open Inbox shortcut in place of the unread count, like the numbered thread rows; releasing restores the count. A rebound shortcut shows its new label, and if it is unbound the unread count stays visible while the key is held.
 
 ### Push notifications
 
@@ -21,6 +32,17 @@
 ### Unread
 
 - Threads no longer turn unread when a turn ends while background agents are still running; they become unread when a later turn finishes once none remain. Background commands and workflows do not hold it, and errors still mark the thread unread. A thread whose agents end without a new turn (for example after Stop) is not marked unread.
+
+### Sidebar
+
+- The navigation rail now starts without Plugins, Skills and Automations. They stay in More > Customize navigation, unchecked; check one to show it again. A hidden list you already saved is kept. Search threads stays visible.
+- The thread list now opens grouped By project instead of Custom, including on installs that already ran the one-time preference copy. A saved organization choice is kept. To go back, pick Custom in the sidebar or run `bb thread-list prefs set organizationMode chronological`.
+- Provider usage now starts in the sidebar footer's More menu instead of the footer row, because tlh reports no usage. Move it back with Settings > Appearance > Sidebar footer or the footer's right-click menu. A footer list you already saved is kept.
+- Sidebar groups now show their first five rows and a Show N more row that opens the rest (Show less closes it). This covers projects and machines in By project and By machine. The selected thread and a row being renamed stay visible past the fifth row, the Show more row shows the hidden rows' activity, and the expansion resets when the app reloads. Custom mode, Pinned and the More menus still show every row.
+
+### Onboarding
+
+- The Agent step no longer lists TLH Main, and the setup guide moves on to Projects by itself the first time it sees TLH ready. Going back to the Agent step, or using Continue or Skip, never skips ahead again.
 
 ### Thread row actions
 

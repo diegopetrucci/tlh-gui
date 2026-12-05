@@ -42,6 +42,14 @@ function decodeLocalViewHtml(args: DecodeLocalViewHtmlArgs): string {
 }
 
 describe("local desktop views", () => {
+  it("titles the window tlh", () => {
+    const html = decodeLocalViewHtml({
+      viewModel: localViewTestCases[0]!.viewModel,
+    });
+
+    expect(html).toContain("<title>tlh</title>");
+  });
+
   it.each(localViewTestCases)(
     "renders an invisible window drag region for the $label view",
     (testCase) => {

@@ -1,6 +1,6 @@
 {
   "appId": "com.thelastharness.gui",
-  "productName": "tlh gui",
+  "productName": "tlh",
   "artifactName": "tlh-gui-${version}-${arch}.${ext}",
   "toolsets": {
     "appimage": "1.0.3"

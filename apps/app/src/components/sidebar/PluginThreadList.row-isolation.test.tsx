@@ -64,7 +64,10 @@ function AppTitleMentionResources({ children }: { children: ReactNode }) {
 function prepareThreadList() {
   resetThreadActionRegistryForTest();
   stubPluginRpcFetch((method) => ({
-    result: method === "listPreferences" ? { preferences: {} } : null,
+    result:
+      method === "listPreferences"
+        ? { preferences: { organizationMode: "chronological" } }
+        : null,
   }));
   vi.stubGlobal("IntersectionObserver", undefined);
   return seedSidebarQueryClient(60);

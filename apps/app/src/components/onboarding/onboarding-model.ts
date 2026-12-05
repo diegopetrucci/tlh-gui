@@ -2,6 +2,7 @@ import type { ProviderCliStatus } from "@bb/host-daemon-contract";
 import { BbRequestTimeoutError } from "@bb/sdk/browser";
 import { asHttpError } from "@/lib/http-error";
 import { viewerIsOnThisComputer } from "@/lib/local-host-daemon-access";
+import { TLH_PRODUCT_NAME } from "@/lib/tlh-brand";
 import type {
   HostDiscoveredRepo,
   RecordTelemetryEventRequest,
@@ -68,8 +69,7 @@ interface StepCopy {
 export const STEP_COPY: Readonly<Record<OnboardingStepId, StepCopy>> = {
   agent: {
     title: "Connect a coding agent",
-    description:
-      "Agents run on your machine. bb needs one installed and signed in.",
+    description: `Agents run on your machine. ${TLH_PRODUCT_NAME} needs one installed and signed in.`,
     primaryLabel: "Continue",
   },
   projects: {
@@ -78,9 +78,8 @@ export const STEP_COPY: Readonly<Record<OnboardingStepId, StepCopy>> = {
     primaryLabel: "Continue",
   },
   plugins: {
-    title: "Make bb yours",
-    description:
-      "Customize almost everything in bb with plugins. Turn on a few, change them anytime.",
+    title: `Make ${TLH_PRODUCT_NAME} yours`,
+    description: `Customize almost everything in ${TLH_PRODUCT_NAME} with plugins. Turn on a few, change them anytime.`,
     primaryLabel: "Continue",
   },
   devices: {
@@ -295,7 +294,7 @@ export function agentListFailedMessage({
   machineName: string | null;
 }): string {
   return failure === "host_unavailable"
-    ? `Can't reach ${machineName ?? "this computer"}. Make sure bb is running there, then retry.`
+    ? `Can't reach ${machineName ?? "this computer"}. Make sure ${TLH_PRODUCT_NAME} is running there, then retry.`
     : "Couldn't load agents";
 }
 

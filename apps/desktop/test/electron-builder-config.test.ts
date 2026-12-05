@@ -583,6 +583,14 @@ describe("electron-builder signing config", () => {
     );
   });
 
+  it("names the stable app tlh while keeping the bundle identity", async () => {
+    const { config } = await readResolvedConfig({});
+
+    expect(config.productName).toBe("tlh");
+    expect(config.appId).toBe("com.thelastharness.gui");
+    expect(config.artifactName).toBe("tlh-gui-${version}-${arch}.${ext}");
+  });
+
   it("creates a separate nightly app identity and update feed", async () => {
     const { config } = await readResolvedConfig({
       BB_DESKTOP_RELEASE_CHANNEL: "nightly",
@@ -590,7 +598,7 @@ describe("electron-builder signing config", () => {
     const nightlyRelease = createDesktopReleaseInfo("nightly");
 
     expect(config.appId).toBe("com.thelastharness.gui.nightly");
-    expect(config.productName).toBe("tlh gui Nightly");
+    expect(config.productName).toBe("tlh Nightly");
     expect(config.artifactName).toBe("tlh-gui-nightly-${version}-${arch}.${ext}");
     expect(config.linux.icon).toBe("assets/icon-nightly.png");
     expect(config.linux.executableName).toBe("tlh-gui-nightly");

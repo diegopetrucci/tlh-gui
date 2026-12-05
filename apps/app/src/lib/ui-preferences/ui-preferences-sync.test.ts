@@ -437,11 +437,14 @@ describe("ui preferences sync", () => {
   });
 
   it("composes functional updates queued behind an in-flight write into one request", async () => {
-    const { hiddenFooterAtom, store } = startSyncedHarness(
+    const { hiddenFooterAtom, queryClient, store } = createHarness();
+    setCachedUiPreferences(
+      queryClient,
       serverResponse({
         "sidebar.hiddenFooterItems": { revision: 1, value: [] },
       }),
     );
+    startUiPreferencesSync({ queryClient, store });
     store.set(hiddenFooterAtom, (current) => [...current, "prj_a"]);
     store.set(hiddenFooterAtom, (current) => [...current, "prj_b"]);
     store.set(hiddenFooterAtom, (current) =>
@@ -568,11 +571,14 @@ describe("ui preferences sync", () => {
   });
 
   it("re-applies every queued functional update when their write conflicts", async () => {
-    const { hiddenFooterAtom, store } = startSyncedHarness(
+    const { hiddenFooterAtom, queryClient, store } = createHarness();
+    setCachedUiPreferences(
+      queryClient,
       serverResponse({
         "sidebar.hiddenFooterItems": { revision: 1, value: [] },
       }),
     );
+    startUiPreferencesSync({ queryClient, store });
     const releaseFirst = holdNextWrite({
       key: "sidebar.hiddenFooterItems",
       revision: 2,
@@ -712,11 +718,14 @@ describe("ui preferences sync", () => {
   });
 
   it("reconciles the mirror to the cached entry once the pending write settles", async () => {
-    const { hiddenFooterAtom, queryClient, store } = startSyncedHarness(
+    const { hiddenFooterAtom, queryClient, store } = createHarness();
+    setCachedUiPreferences(
+      queryClient,
       serverResponse({
         "sidebar.hiddenFooterItems": { revision: 1, value: [] },
       }),
     );
+    startUiPreferencesSync({ queryClient, store });
     const release = holdNextWrite({
       key: "sidebar.hiddenFooterItems",
       revision: 2,

@@ -693,6 +693,7 @@ function ProjectModeSections({
           projectId={personalProjectId ?? undefined}
           dndParentKey={CHRONOLOGICAL_CONTAINER_ID}
           rootItems={personalItems}
+          rowLimitKey="threads:project"
           threadListState={getProjectThreadListState({
             status,
             threads: personalThreads,
@@ -1160,6 +1161,7 @@ export function MachineModeSections({
         <ProjectThreadTree
           dndParentKey={CHRONOLOGICAL_CONTAINER_ID}
           rootItems={allThreadItems}
+          rowLimitKey="threads:machine"
           threadListState={allThreadsListState}
           compareThreads={compareThreads}
           selectedThreadId={selectedThreadId}
@@ -1282,6 +1284,10 @@ export function MachineModeSections({
                 <ProjectThreadTree
                   dndParentKey={sectionId}
                   rootItems={machineItemsBySectionId.get(sectionId)}
+                  rowLimitKey={buildSidebarEntitySectionId(
+                    "machine",
+                    section.key,
+                  )}
                   threadListState={section.threadListState}
                   compareThreads={compareThreads}
                   selectedThreadId={selectedThreadId}

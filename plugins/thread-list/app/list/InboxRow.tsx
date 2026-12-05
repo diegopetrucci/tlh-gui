@@ -1,9 +1,11 @@
 import {
   experimental_useRpcQuery as useRpcQuery,
+  experimental_useSidebarNavigation as useSidebarNavigation,
   internal_DO_NOT_USE_usePluginCommandShortcut as usePluginCommandShortcut,
 } from "@get-bb/plugin-sdk/app";
 import { z } from "zod";
 import { Icon } from "@/components/ui/icon";
+import { ShortcutPill } from "@/components/ui/shortcut-pill";
 import {
   Tooltip,
   TooltipContent,
@@ -64,6 +66,8 @@ export function InboxRow({
 }) {
   const label = count > 0 ? `Inbox, ${count} unread` : "Inbox";
   const shortcut = usePluginCommandShortcut(INBOX_PLUGIN_ID, "open");
+  const { isShortcutModifierHeld } = useSidebarNavigation();
+  const revealedShortcut = isShortcutModifierHeld ? shortcut : null;
   const link = (
     <a
       href={INBOX_HREF}
@@ -84,7 +88,9 @@ export function InboxRow({
         aria-hidden="true"
       />
       <span className="min-w-0 flex-1 truncate text-left">Inbox</span>
-      {count > 0 ? (
+      {revealedShortcut ? (
+        <ShortcutPill shortcut={revealedShortcut} />
+      ) : count > 0 ? (
         <span
           data-sidebar-inbox-count=""
           className="mr-2 shrink-0 text-xs tabular-nums text-muted-foreground"

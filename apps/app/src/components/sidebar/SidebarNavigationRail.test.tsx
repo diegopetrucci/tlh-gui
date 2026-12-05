@@ -385,14 +385,12 @@ describe("Rail", () => {
     },
   );
 
-  it("lists Home, the visible destinations, More, and Settings, with New thread left to the header", () => {
+  it("lists Home, Search threads and plugin destinations by default, with Plugins, Skills and Automations left out", () => {
     renderRail(THREAD_PATH);
 
     expect(railLabels()).toEqual([
       "Home",
       "Search threads",
-      "Plugins",
-      "Skills",
       "Docs",
       "More",
       "Settings",
@@ -401,7 +399,9 @@ describe("Rail", () => {
   });
 
   it("moves the highlight from Home to a plugin panel and to Settings as the route changes", () => {
-    renderRail(THREAD_PATH);
+    renderRail(THREAD_PATH, {
+      visibleKeys: ["__bb__/extensions", "garden/docs"],
+    });
 
     fireEvent.click(railButton("Docs"));
     expect(pathname()).toBe(DOCS_PATH);
@@ -421,7 +421,28 @@ describe("Rail", () => {
     expect(currentRailLabels()).toEqual(["Docs"]);
   });
 
-  it("lists the Automations panel as a destination", () => {
+  it("lists the Automations panel as a destination once it is turned on", () => {
+    setPluginSlotRegistrations(
+      AUTOMATIONS_PLUGIN_ID,
+      registrationSet({
+        navPanels: [
+          {
+            id: AUTOMATIONS_PLUGIN_PANEL_PATH,
+            title: "Automations",
+            icon: "Calendar",
+            path: AUTOMATIONS_PLUGIN_PANEL_PATH,
+            component: () => null,
+          },
+        ],
+      }),
+    );
+
+    renderRail(THREAD_PATH, { visibleKeys: ["__bb__/automations"] });
+
+    expect(railButton("Automations")).toBeDefined();
+  });
+
+  it("keeps Plugins, Skills and Automations unchecked in Customize navigation until they are turned on", async () => {
     setPluginSlotRegistrations(
       AUTOMATIONS_PLUGIN_ID,
       registrationSet({
@@ -439,7 +460,36 @@ describe("Rail", () => {
 
     renderRail(THREAD_PATH);
 
-    expect(railButton("Automations")).toBeDefined();
+    expect(railLabels()).not.toContain("Plugins");
+    expect(railLabels()).not.toContain("Skills");
+    expect(railLabels()).not.toContain("Automations");
+
+    fireEvent.keyDown(railButton("More"), { key: "Enter" });
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "Customize navigation" }),
+    );
+
+    const editor = await screen.findByTestId("nav-rail-customize");
+    const list = within(editor).getByRole("list", {
+      name: "Sidebar navigation",
+    });
+    for (const name of ["Plugins", "Skills", "Automations"]) {
+      expect(
+        within(list)
+          .getByRole("checkbox", { name: `Show ${name} in sidebar` })
+          .getAttribute("aria-checked"),
+      ).toBe("false");
+    }
+
+    fireEvent.click(within(list).getByRole("checkbox", { name: /Skills/u }));
+    expect(railLabels()).toEqual([
+      "Home",
+      "Search threads",
+      "Skills",
+      "Docs",
+      "More",
+      "Settings",
+    ]);
   });
 
   it("draws a remembered plugin panel before boot and keeps the same button when the plugin registers", async () => {
@@ -519,7 +569,9 @@ describe("Rail", () => {
       pluginId: AUTOMATIONS_PLUGIN_ID,
       path: AUTOMATIONS_PLUGIN_PANEL_PATH,
     });
-    renderRail(automationsPath);
+    renderRail(automationsPath, {
+      visibleKeys: ["__bb__/automations", "__bb__/skills"],
+    });
     expect(currentRailLabels()).toEqual([]);
 
     act(() => {
@@ -624,7 +676,9 @@ describe("Rail", () => {
   });
 
   it("dismisses the drawer for a plugin panel but not for destinations that swap the list beside the rail", () => {
-    renderRail(THREAD_PATH);
+    renderRail(THREAD_PATH, {
+      visibleKeys: ["__bb__/extensions", "__bb__/skills", "garden/docs"],
+    });
 
     fireEvent.click(railButton("Plugins"));
     fireEvent.click(railButton("Skills"));
@@ -849,7 +903,7 @@ describe("Rail", () => {
     expect(railLabels()).toEqual([
       "Home",
       "Search threads",
-      "Plugins",
+      "Skills",
       "Docs",
       "More",
       "Settings",
@@ -915,7 +969,7 @@ describe("Rail", () => {
     expect(railLabels()).toEqual([
       "Home",
       "Search threads",
-      "Plugins",
+      "Skills",
       "Docs",
       "More",
       "Settings",
@@ -925,7 +979,7 @@ describe("Rail", () => {
     );
     expect(railLabels()).toEqual([
       "Home",
-      "Plugins",
+      "Skills",
       "Docs",
       "More",
       "Settings",

@@ -67,6 +67,7 @@ import {
   resolveDesktopBridgePath,
   resolveDesktopIconPath,
   resolveDesktopMachineInstallerPath,
+  resolveDesktopUserDataPath,
   type DesktopPathContext,
 } from "./app-paths.js";
 import {
@@ -287,6 +288,7 @@ import {
   type LogViewerCopyRequest,
   type LogViewerOpenLogsFolderResult,
 } from "./log-viewer-contract.js";
+import { TLH_PRODUCT_NAME } from "./tlh-brand.js";
 import {
   ATTACH_PROBE_TIMEOUT_MS,
   DEFAULT_BB_SERVER_URL,
@@ -2211,8 +2213,8 @@ async function loadLoadingView(): Promise<void> {
     url: createLocalViewUrl({
       viewModel: {
         kind: "loading",
-        message: "Starting local services and opening the bb workspace.",
-        title: "Opening bb",
+        message: `Starting local services and opening the ${TLH_PRODUCT_NAME} workspace.`,
+        title: `Opening ${TLH_PRODUCT_NAME}`,
       },
     }),
   });
@@ -2224,8 +2226,8 @@ async function loadWindowsInstallerWaitView(): Promise<void> {
     url: createLocalViewUrl({
       viewModel: {
         kind: "loading",
-        message: "bb opens when the installer is done.",
-        title: "Finishing the bb update",
+        message: `${TLH_PRODUCT_NAME} opens when the installer is done.`,
+        title: `Finishing the ${TLH_PRODUCT_NAME} update`,
       },
     }),
   });
@@ -2913,6 +2915,15 @@ async function runDesktopApp(): Promise<void> {
     ? DESKTOP_RELEASE_INFO.applicationName
     : "bb-dev";
   app.setName(applicationName);
+  const pinnedUserDataPath = resolveDesktopUserDataPath({
+    appDataPath: app.getPath("appData"),
+    channel: DESKTOP_RELEASE_INFO.channel,
+    isPackaged: app.isPackaged,
+    userDataDirSwitch: app.commandLine.getSwitchValue("user-data-dir"),
+  });
+  if (pinnedUserDataPath !== null) {
+    app.setPath("userData", pinnedUserDataPath);
+  }
   installAboutPanel(applicationName);
 
   if (!app.requestSingleInstanceLock()) {

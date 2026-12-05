@@ -1,6 +1,9 @@
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+const LEGACY_STABLE_USER_DATA_DIR_NAME = "tlh gui";
+const LEGACY_NIGHTLY_USER_DATA_DIR_NAME = "tlh gui Nightly";
+
 export interface DesktopPathContext {
   appPath: string;
   isPackaged: boolean;
@@ -66,4 +69,26 @@ export function assertPathExists(args: AssertPathExistsArgs): void {
   if (!existsSync(args.path)) {
     throw new Error(`Missing ${args.label}: ${args.path}`);
   }
+}
+
+interface ResolveDesktopUserDataPathArgs {
+  appDataPath: string;
+  channel: "latest" | "nightly";
+  isPackaged: boolean;
+  userDataDirSwitch: string;
+}
+
+export function resolveDesktopUserDataPath(
+  args: ResolveDesktopUserDataPathArgs,
+): string | null {
+  if (!args.isPackaged || args.userDataDirSwitch.length > 0) {
+    return null;
+  }
+
+  return join(
+    args.appDataPath,
+    args.channel === "nightly"
+      ? LEGACY_NIGHTLY_USER_DATA_DIR_NAME
+      : LEGACY_STABLE_USER_DATA_DIR_NAME,
+  );
 }

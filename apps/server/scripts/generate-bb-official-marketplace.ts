@@ -309,13 +309,13 @@ export async function generateBbOfficialMarketplace(args: {
   const document = {
     schemaVersion: 2,
     name: BUNDLED_MARKETPLACE_NAME,
-    displayName: "BB Official",
-    description: "Plugins that ship with bb.",
+    displayName: "Built in",
+    description: "Plugins that ship with tlh.",
     categories: PLUGIN_CATALOG_CATEGORIES,
     collections: [
       {
         id: "bb-official",
-        displayName: "BB Official",
+        displayName: "Built in",
         pluginIds: bbOfficialShelfOrder(
           entries.map((entry) => ({
             id: entry.id,

@@ -1,6 +1,9 @@
 import { Avatar, AvatarFallback, AvatarImage } from "@bb/shared-ui/avatar";
 import { cn } from "@bb/shared-ui/lib/utils";
-import { BbLogo } from "@/components/ui/bb-logo";
+import {
+  TLH_BUILTIN_PUBLISHER_LABEL,
+  TLH_PRODUCT_TILE_URL,
+} from "@/lib/tlh-brand";
 
 function authorInitials(name: string): string {
   const initials = name
@@ -23,13 +26,16 @@ export function PluginAuthorAvatar({
   size: "detail" | "page";
   official?: boolean;
 }) {
-  const githubUsername = github ?? (official ? "get-bb" : null);
+  const githubUsername = official ? null : github;
+  const avatarLabel = official
+    ? `${TLH_BUILTIN_PUBLISHER_LABEL} logo`
+    : githubUsername === null
+      ? `${name}'s avatar`
+      : `${name}'s GitHub avatar`;
   return (
     <Avatar
       role="img"
-      aria-label={
-        githubUsername === null ? `${name}'s avatar` : `${name}'s GitHub avatar`
-      }
+      aria-label={avatarLabel}
       className={cn(
         "border border-border bg-muted",
         size === "detail" ? "size-5" : "size-10",
@@ -50,7 +56,15 @@ export function PluginAuthorAvatar({
           size === "detail" ? "text-2xs" : "text-xs",
         )}
       >
-        {official ? <BbLogo className="size-4/5" /> : authorInitials(name)}
+        {official ? (
+          <img
+            src={TLH_PRODUCT_TILE_URL}
+            alt=""
+            className="size-4/5 object-contain"
+          />
+        ) : (
+          authorInitials(name)
+        )}
       </AvatarFallback>
     </Avatar>
   );

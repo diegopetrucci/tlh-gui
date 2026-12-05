@@ -24,6 +24,7 @@ import {
 import { formatHomePathForDisplay } from "@bb/shared-ui/lib/utils";
 import { Icon } from "@bb/shared-ui/icon";
 import { useNavigate } from "react-router-dom";
+import { TLH_BUILTIN_PUBLISHER_LABEL } from "@/lib/tlh-brand";
 import { getPluginConfigurationRoutePath } from "@/lib/route-paths";
 import {
   pluginHasUpdateSurfaces,
@@ -201,7 +202,7 @@ function PluginLocalSource({
 const OFFICIAL_BYLINE_ENTRY = {
   author: null,
   marketplace: "bb-official",
-  publisherLabel: "BB Official",
+  publisherLabel: TLH_BUILTIN_PUBLISHER_LABEL,
 } as const;
 
 export function CatalogPluginDetail({

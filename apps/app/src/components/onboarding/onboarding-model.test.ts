@@ -884,7 +884,7 @@ describe("agent check failure copy", () => {
         machineName: "dev-laptop",
       }),
     ).toBe(
-      "Can't reach dev-laptop. Make sure bb is running there, then retry.",
+      "Can't reach dev-laptop. Make sure tlh is running there, then retry.",
     );
     expect(
       agentListFailedMessage({ failure: "other", machineName: "dev-laptop" }),

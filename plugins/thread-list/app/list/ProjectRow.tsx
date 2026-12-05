@@ -129,6 +129,9 @@ import {
 import { buildSidebarEntitySectionId } from "../model/sidebar-section-order.js";
 import { SidebarWindowedItems } from "./SidebarWindowedItems.js";
 import { SidebarSectionRow } from "./SidebarSectionRow.js";
+import { SidebarGroupToggleRow } from "./SidebarGroupToggleRow.js";
+import { useSidebarGroupRowExpansion } from "./useSidebarGroupRowExpansion.js";
+import { limitSidebarGroupItems } from "../model/sidebar-group-rows.js";
 import { TopLevelSidebarSection } from "./TopLevelSidebarSection.js";
 import {
   sidebarCollapsedThreadSectionsAtom,
@@ -213,6 +216,7 @@ interface ProjectThreadTreeProps {
   projectId?: string;
   dndParentKey?: string;
   rootItems?: readonly ProjectThreadItem[];
+  rowLimitKey?: string;
   threadListState: ProjectThreadListState;
   compareThreads: ThreadComparator;
   selectedThreadId?: string;
@@ -1678,6 +1682,7 @@ interface SectionThreadTreeItemsProps {
   onToggleEnvironmentCollapsed: (environmentId: string) => void;
   onCreateThreadInSection?: (sectionId: string) => void;
   onRemoveSection?: (section: SidebarSectionDefinition) => void;
+  trailingRow?: ReactNode;
 }
 
 function itemContainsRename(
@@ -1776,6 +1781,7 @@ function SectionThreadTreeItems({
   onToggleEnvironmentCollapsed,
   onCreateThreadInSection,
   onRemoveSection,
+  trailingRow,
 }: SectionThreadTreeItemsProps) {
   const { itemKeys, estimateRows, getNavigationEntries, alwaysMountedKeys } =
     useWindowedThreadItems({
@@ -1830,6 +1836,7 @@ function SectionThreadTreeItems({
       ) : (
         rows
       )}
+      {trailingRow}
     </ProjectThreadTreeGroup>
   );
 }
@@ -1838,6 +1845,7 @@ export const ProjectThreadTree = memo(function ProjectThreadTree({
   projectId,
   dndParentKey,
   rootItems: providedRootItems,
+  rowLimitKey,
   threadListState,
   compareThreads,
   selectedThreadId,
@@ -1855,6 +1863,16 @@ export const ProjectThreadTree = memo(function ProjectThreadTree({
   const groupThreadsByEnvironment = useAtomValue(
     sidebarGroupThreadsByEnvironmentAtom,
   );
+  const { isExpanded: isRowLimitExpanded, toggleExpanded: toggleRowLimit } =
+    useSidebarGroupRowExpansion(rowLimitKey);
+  const rename = useSidebarRenameState();
+  const shouldKeepVisible = useCallback(
+    (item: ProjectThreadItem) =>
+      (selectedThreadId !== undefined &&
+        projectThreadItemContainsThread(item, selectedThreadId)) ||
+      (rename !== null && itemContainsRename(item, rename)),
+    [rename, selectedThreadId],
+  );
   const rootItems = useMemo(
     () =>
       providedRootItems ??
@@ -1869,6 +1887,16 @@ export const ProjectThreadTree = memo(function ProjectThreadTree({
       projectThreads,
       providedRootItems,
     ],
+  );
+  const rowLimitedGroup = useMemo(
+    () =>
+      rowLimitKey === undefined
+        ? null
+        : limitSidebarGroupItems(rootItems, {
+            isExpanded: isRowLimitExpanded,
+            shouldKeepVisible,
+          }),
+    [isRowLimitExpanded, rootItems, rowLimitKey, shouldKeepVisible],
   );
 
   if (threadListState.status === "loading") {
@@ -1890,7 +1918,7 @@ export const ProjectThreadTree = memo(function ProjectThreadTree({
 
   return (
     <SectionThreadTreeItems
-      items={rootItems}
+      items={rowLimitedGroup?.items ?? rootItems}
       sectionDnd={dndParentKey !== undefined ? sectionDnd : null}
       projectId={projectId}
       sortableParentKey={projectId}
@@ -1900,6 +1928,16 @@ export const ProjectThreadTree = memo(function ProjectThreadTree({
       onProjectSelect={onProjectSelect}
       onToggleThreadCollapsed={onToggleThreadCollapsed}
       onToggleEnvironmentCollapsed={onToggleEnvironmentCollapsed}
+      trailingRow={
+        rowLimitedGroup?.hasOverflow ? (
+          <SidebarGroupToggleRow
+            hiddenCount={rowLimitedGroup.hiddenCount}
+            hiddenItems={rowLimitedGroup.hiddenItems}
+            isExpanded={isRowLimitExpanded}
+            onToggle={toggleRowLimit}
+          />
+        ) : null
+      }
     />
   );
 });
@@ -2282,6 +2320,7 @@ function ProjectRowComponent({
               projectId={project.id}
               dndParentKey={buildSidebarEntitySectionId("project", project.id)}
               rootItems={rootItems}
+              rowLimitKey={buildSidebarEntitySectionId("project", project.id)}
               threadListState={threadListState}
               selectedThreadId={selectedThreadId}
               collapsedThreadIds={collapsedThreadIds}

@@ -1,5 +1,9 @@
 import { overwriteStoredUiPreference } from "@bb/db";
-import { defaultUiPreferences, UI_PREFERENCE_KEYS } from "@bb/domain";
+import {
+  defaultUiPreferences,
+  getUiPreferenceDefault,
+  UI_PREFERENCE_KEYS,
+} from "@bb/domain";
 import { describe, expect, it, vi } from "vitest";
 import { readJson } from "../helpers/json.js";
 import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
@@ -219,7 +223,10 @@ describe("public ui preferences", () => {
 
   it("retains unavailable footer IDs and rejects malformed footer preferences", async () => {
     await withTestHarness(async (harness) => {
-      for (const key of ["sidebar.footerOrder", "sidebar.hiddenFooterItems"]) {
+      for (const key of [
+        "sidebar.footerOrder",
+        "sidebar.hiddenFooterItems",
+      ] as const) {
         const value = [
           "plugin:disabled%2Fplugin/item%2Fid",
           "builtin:settings",
@@ -242,7 +249,7 @@ describe("public ui preferences", () => {
         ).toBe(400);
         expect(
           await readJson(await resetPreference(harness, key)),
-        ).toMatchObject({ value: [] });
+        ).toMatchObject({ value: getUiPreferenceDefault(key) });
       }
     });
   });
@@ -304,11 +311,11 @@ describe("public ui preferences", () => {
     });
   });
 
-  it("defaults new installations to Custom without persisting a choice", async () => {
+  it("defaults new installations to By project without persisting a choice", async () => {
     await withTestHarness(async (harness) => {
       expect(await readJson(await listPreferences(harness))).toMatchObject({
         preferences: {
-          "sidebar.organizationMode": { revision: 0, value: "chronological" },
+          "sidebar.organizationMode": { revision: 0, value: "project" },
         },
       });
       expect(
@@ -499,7 +506,7 @@ describe("public ui preferences", () => {
       };
       expect(listed.preferences["sidebar.organizationMode"]).toEqual({
         revision: 4,
-        value: "chronological",
+        value: "project",
       });
       expect(listed.preferences["sidebar.unknownKey"]).toBeUndefined();
     });

@@ -162,7 +162,7 @@ describe("store-installed official plugins", () => {
   });
 
   it.each([true, false])(
-    "moves old BB Community provenance to BB Official when autoInstall is %s",
+    "moves old BB Community provenance to Built in when autoInstall is %s",
     async (autoInstall) => {
       upsertInstalledPlugin(db, {
         id: "builtin-fixture",
@@ -207,7 +207,7 @@ describe("store-installed official plugins", () => {
           provenance: "catalog",
           catalogEntryId: "fixture",
           catalogMarketplaceName: "bb-official",
-          publisherLabel: "BB Official",
+          publisherLabel: "Built in",
           status: "running",
         },
       ]);

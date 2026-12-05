@@ -18,6 +18,7 @@ import {
   PluginAuthorByline,
 } from "./PluginCard";
 import { installedPluginCatalogEntry } from "./installed-plugin-catalog";
+import { TLH_BUILTIN_PUBLISHER_LABEL } from "@/lib/tlh-brand";
 import {
   usePluginCatalogSearch,
   type PluginCatalogSearchEntry,
@@ -123,14 +124,14 @@ export function InstalledPluginRow({
             <PluginAuthorByline
               name={
                 plugin.provenance === "builtin"
-                  ? "BB Official"
+                  ? TLH_BUILTIN_PUBLISHER_LABEL
                   : plugin.publisherLabel
               }
               github={null}
               official={plugin.provenance === "builtin"}
             >
               {plugin.provenance === "builtin"
-                ? "BB Official"
+                ? TLH_BUILTIN_PUBLISHER_LABEL
                 : plugin.publisherLabel}
             </PluginAuthorByline>
           ) : null

@@ -15,7 +15,7 @@ import {
   useNavigate,
   type NavigateFunction,
 } from "react-router-dom";
-import { useLayoutEffect } from "react";
+import { StrictMode, useLayoutEffect } from "react";
 import { TooltipProvider } from "@bb/shared-ui/tooltip";
 import { makeHost } from "@bb/test-helpers/domain-fixtures";
 import { toast } from "sonner";
@@ -24,6 +24,7 @@ import { AppToasterView } from "@/components/AppToasterView";
 import { appToast } from "@/components/ui/app-toast";
 import { APP_OVERLAY_LAYER } from "@/components/ui/app-overlay-layers";
 import { hostsQueryOptions } from "@/hooks/queries/host-queries";
+import { QuickCreateProjectProvider } from "@/hooks/useQuickCreateProject";
 import {
   hostProviderStateQueryKey,
   pluginCatalogSearchQueryKey,
@@ -108,7 +109,8 @@ function agentLoadFailures(): unknown[] {
 function catalogEntry(id: string): SystemProviderCatalogEntry {
   return {
     id,
-    displayName: id === "claude-code" ? "Claude Code" : "Codex",
+    displayName:
+      id === "claude-code" ? "Claude Code" : id === "tlh" ? "TLH" : "Codex",
     pluginId: `provider-${id}`,
     pluginName: id,
     pluginEnabled: true,
@@ -142,18 +144,57 @@ function providerState(
   };
 }
 
+function agentProviderState(
+  providerId: string,
+  displayName: string,
+  overrides: Partial<SystemProviderState> = {},
+): SystemProviderState {
+  return { ...providerState(providerId, overrides), displayName };
+}
+
+function tlhProviderState(
+  overrides: Partial<SystemProviderState> = {},
+): SystemProviderState {
+  return agentProviderState("tlh", "TLH", overrides);
+}
+
+function completedSteps(): unknown[] {
+  return vi
+    .mocked(recordTelemetryEvent)
+    .mock.calls.flatMap(([event]) =>
+      event.name === "onboarding_step_completed" ? [event.properties.step] : [],
+    );
+}
+
+function skippedSteps(): unknown[] {
+  return vi
+    .mocked(recordTelemetryEvent)
+    .mock.calls.flatMap(([event]) =>
+      event.name === "onboarding_step_skipped" ? [event.properties.step] : [],
+    );
+}
+
+function providerStatesKey() {
+  return systemProviderStatesQueryKey({
+    environmentId: null,
+    hostId: "host_1",
+  });
+}
+
 function renderFlow({
   initialStep,
   onClose = vi.fn(),
   catalog,
   cachedStates,
   hostStatus = "connected",
+  strictMode = false,
 }: {
   initialStep: OnboardingStepId;
   onClose?: () => void;
   catalog?: string[];
   cachedStates?: SystemProviderState[];
   hostStatus?: "connected" | "disconnected";
+  strictMode?: boolean;
 }) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -168,30 +209,33 @@ function renderFlow({
     );
   }
   if (cachedStates !== undefined) {
-    queryClient.setQueryData(
-      systemProviderStatesQueryKey({ environmentId: null, hostId: "host_1" }),
-      { providers: cachedStates },
-    );
+    queryClient.setQueryData(providerStatesKey(), {
+      providers: cachedStates,
+    });
   }
   const flow = (closing: boolean) => (
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
-        <NavigateProbe />
-        <TooltipProvider>
-          <OnboardingFlow
-            initialStep={initialStep}
-            entry="first_run"
-            closing={closing}
-            onClose={onClose}
-          />
-        </TooltipProvider>
+        <QuickCreateProjectProvider>
+          <NavigateProbe />
+          <TooltipProvider>
+            <OnboardingFlow
+              initialStep={initialStep}
+              entry="first_run"
+              closing={closing}
+              onClose={onClose}
+            />
+          </TooltipProvider>
+        </QuickCreateProjectProvider>
       </MemoryRouter>
     </QueryClientProvider>
   );
-  const view = render(flow(false));
+  const wrap = (closing: boolean) =>
+    strictMode ? <StrictMode>{flow(closing)}</StrictMode> : flow(closing);
+  const view = render(wrap(false));
   return {
     queryClient,
-    setClosing: (closing: boolean) => view.rerender(flow(closing)),
+    setClosing: (closing: boolean) => view.rerender(wrap(closing)),
     unmount: view.unmount,
   };
 }
@@ -470,7 +514,7 @@ describe("OnboardingFlow", () => {
 
     expect(
       await screen.findByText(
-        "Can't reach bee. Make sure bb is running there, then retry.",
+        "Can't reach bee. Make sure tlh is running there, then retry.",
       ),
     ).toBeTruthy();
     const retry = button(/^Retry$/u);
@@ -537,9 +581,154 @@ describe("OnboardingFlow", () => {
 
     expect(
       await screen.findByText(
-        "Can't reach bee. Make sure bb is running there, then retry.",
+        "Can't reach bee. Make sure tlh is running there, then retry.",
       ),
     ).toBeTruthy();
+  });
+
+  it("hides tlh-main from the agent step rows and checks, keeping other providers", async () => {
+    providerStateAnswers.set("tlh", () =>
+      Promise.resolve({
+        providers: [tlhProviderState({ status: "not_installed" })],
+      }),
+    );
+    providerStateAnswers.set("codex", () =>
+      Promise.resolve({
+        providers: [providerState("codex", { status: "not_installed" })],
+      }),
+    );
+    renderFlow({
+      initialStep: "agent",
+      catalog: ["tlh", "tlh-main", "codex"],
+    });
+
+    expect(await waitFor(() => agentRow("tlh"))).toBeTruthy();
+    expect(await waitFor(() => agentRow("codex"))).toBeTruthy();
+    expect(document.querySelector('[data-agent-id="tlh-main"]')).toBeNull();
+    expect(
+      providerStateCalls.filter((providerId) => providerId !== undefined),
+    ).not.toContain("tlh-main");
+  });
+
+  it("hides tlh-main rows from the aggregate provider list", () => {
+    renderFlow({
+      initialStep: "agent",
+      cachedStates: [
+        agentProviderState("tlh-main", "TLH Main", { status: "not_installed" }),
+        tlhProviderState({ status: "not_installed" }),
+      ],
+    });
+
+    expect(agentRow("tlh")).toBeTruthy();
+    expect(document.querySelector('[data-agent-id="tlh-main"]')).toBeNull();
+  });
+
+  it("records Continue as skipped when only hidden tlh-main is ready", () => {
+    renderFlow({
+      initialStep: "agent",
+      cachedStates: [
+        agentProviderState("tlh-main", "TLH Main"),
+        tlhProviderState({ status: "not_installed" }),
+      ],
+    });
+
+    fireEvent.click(button(/^Continue$/u));
+
+    expect(screen.getByText("Add your projects")).toBeTruthy();
+    expect(skippedSteps()).toEqual(["agent"]);
+    expect(completedSteps()).toEqual([]);
+  });
+
+  it("continues to Projects when TLH is ready on arrival", () => {
+    renderFlow({ initialStep: "agent", cachedStates: [tlhProviderState()] });
+
+    expect(screen.getByText("Add your projects")).toBeTruthy();
+    expect(completedSteps()).toEqual(["agent"]);
+  });
+
+  it("keeps the agent step after the user goes back from Projects", () => {
+    renderFlow({ initialStep: "agent", cachedStates: [tlhProviderState()] });
+    expect(screen.getByText("Add your projects")).toBeTruthy();
+
+    fireEvent.click(button(/^Back$/u));
+
+    expect(screen.getByText("Connect a coding agent")).toBeTruthy();
+    expect(screen.queryByText("Add your projects")).toBeNull();
+    expect(agentRow("tlh")).toBeTruthy();
+  });
+
+  it("continues to Projects when TLH's own check is ready before the provider list settles", async () => {
+    providerStateAnswers.set("tlh", () =>
+      Promise.resolve({ providers: [tlhProviderState()] }),
+    );
+    renderFlow({ initialStep: "agent", catalog: ["tlh"] });
+
+    expect(await screen.findByText("Add your projects")).toBeTruthy();
+    expect(completedSteps()).toEqual(["agent"]);
+  });
+
+  it("records the auto-advance once in Strict Mode", () => {
+    renderFlow({
+      initialStep: "agent",
+      cachedStates: [tlhProviderState()],
+      strictMode: true,
+    });
+
+    expect(screen.getByText("Add your projects")).toBeTruthy();
+    expect(completedSteps()).toEqual(["agent"]);
+  });
+
+  it("continues to Projects when TLH becomes ready during the first agent visit", async () => {
+    const { queryClient } = renderFlow({
+      initialStep: "agent",
+      cachedStates: [tlhProviderState({ status: "not_installed" })],
+    });
+    expect(screen.getByText("Connect a coding agent")).toBeTruthy();
+
+    act(() => {
+      queryClient.setQueryData(providerStatesKey(), {
+        providers: [tlhProviderState()],
+      });
+    });
+
+    expect(await screen.findByText("Add your projects")).toBeTruthy();
+    expect(completedSteps()).toEqual(["agent"]);
+  });
+
+  it("does not auto-advance again after leaving the agent step with Continue", async () => {
+    const { queryClient } = renderFlow({
+      initialStep: "agent",
+      cachedStates: [tlhProviderState({ status: "not_installed" })],
+    });
+    fireEvent.click(button(/^Continue$/u));
+    expect(screen.getByText("Add your projects")).toBeTruthy();
+
+    await act(async () => {
+      queryClient.setQueryData(providerStatesKey(), {
+        providers: [tlhProviderState()],
+      });
+    });
+    expect(screen.getByText("Add your projects")).toBeTruthy();
+
+    fireEvent.click(button(/^Back$/u));
+
+    expect(screen.getByText("Connect a coding agent")).toBeTruthy();
+    expect(screen.queryByText("Add your projects")).toBeNull();
+    expect(within(agentRow("tlh")).getByText("Ready")).toBeTruthy();
+  });
+
+  it.each([
+    [
+      "TLH is missing and another provider is ready",
+      [agentProviderState("codex", "Codex")],
+    ],
+    ["TLH is not ready", [tlhProviderState({ status: "not_installed" })]],
+  ])("keeps the agent step when %s", (_label, states) => {
+    renderFlow({ initialStep: "agent", cachedStates: [...states] });
+
+    expect(screen.getByText("Connect a coding agent")).toBeTruthy();
+    expect(screen.queryByText("Add your projects")).toBeNull();
+    expect(completedSteps()).toEqual([]);
   });
 
   it.each([
