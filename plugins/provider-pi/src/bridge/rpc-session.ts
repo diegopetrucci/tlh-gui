@@ -32,7 +32,7 @@ export interface PiRpcSessionOptions {
   scratchDir: string;
   extensionPath: string;
   recordThreadId: string;
-  bridgeOptions?: PiBridgeOptions;
+  bridgeOptions: PiBridgeOptions;
   noSession?: boolean;
   onExtensionUiRequest?: (request: Record<string, unknown>) => void;
   onDetachedRunUpdate?: (update: DetachedRunUpdate) => void;
@@ -512,9 +512,7 @@ export class PiRpcSession {
         PI_BB_TOOLS_FILE: toolsFilePath,
       }),
       args,
-      ...(this.options.bridgeOptions
-        ? { bridgeOptions: this.options.bridgeOptions }
-        : {}),
+      bridgeOptions: this.options.bridgeOptions,
       onEvent: (event) => {
         if (child === this.child) this.handleEvent(event);
       },
@@ -739,9 +737,11 @@ export class PiRpcSession {
     extensionPath: string;
     scratchDir: string;
     recordThreadId: string;
+    bridgeOptions: PiBridgeOptions;
   }): Promise<void> {
     const session = new PiRpcSession(
       {
+        bridgeOptions: args.bridgeOptions,
         cwd: args.cwd,
         sessionFilePath: args.sourceFile,
         sessionDir: args.sessionDir,

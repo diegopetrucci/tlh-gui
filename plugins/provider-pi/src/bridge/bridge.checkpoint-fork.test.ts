@@ -1,10 +1,20 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { PI_BRIDGE_OPTIONS_BY_FLAVOR } from "../bridge-options.js";
+import { PI_BRIDGE_ARGS_ENV, PI_BRIDGE_COMMAND_ENV } from "./rpc-child.js";
 import {
   FULL_PERMISSION_OPTIONS,
   type FakePiBridgeHarness,
+  fakePiPath,
   startFakePiBridge,
 } from "./test-support.js";
 
@@ -107,3 +117,67 @@ it("refuses a fork whose source session is missing", async () => {
     message: expect.stringContaining("source pi session file not found"),
   });
 }, 30_000);
+
+it.skipIf(process.platform === "win32")(
+  "launches the fork helper through the bound flavor launcher, not plain pi",
+  async () => {
+    const source = SessionManager.create(harness.workspaceDir, sessionDir);
+    source.appendMessage({
+      role: "user",
+      content: "first question",
+      timestamp: 1,
+    });
+    const checkpointId = source.appendMessage(assistant("first answer", 2));
+    source.appendMessage({
+      role: "user",
+      content: "second question",
+      timestamp: 3,
+    });
+    copyFileSync(
+      source.getSessionFile()!,
+      join(sessionDir, "thr_flavor_src.jsonl"),
+    );
+
+    const launchLog = join(harness.workspaceDir, "tlh-launches.log");
+    const launcher = join(harness.workspaceDir, "tlh-launcher");
+    writeFileSync(
+      launcher,
+      `#!/bin/sh\nprintf '%s\\n' "$*" >> "${launchLog}"\nexec "${process.execPath}" "${fakePiPath}" "$@"\n`,
+    );
+    chmodSync(launcher, 0o755);
+    const failingPlainPi = join(harness.workspaceDir, "plain-pi-fails");
+    writeFileSync(failingPlainPi, "#!/bin/sh\nexit 1\n");
+    chmodSync(failingPlainPi, 0o755);
+    vi.stubEnv(PI_BRIDGE_COMMAND_ENV, failingPlainPi);
+    vi.stubEnv(PI_BRIDGE_ARGS_ENV, "[]");
+
+    const fork = await harness.request(1, "thread/fork", {
+      threadId: "thr_flavor_fork",
+      cwd: harness.workspaceDir,
+      sourceProviderThreadId: "thr_flavor_src",
+      sourceProviderCheckpointId: checkpointId,
+      options: {
+        ...FULL_PERMISSION_OPTIONS,
+        providerOptions: {
+          ...PI_BRIDGE_OPTIONS_BY_FLAVOR.tlh,
+          command: launcher,
+        },
+      },
+      instructionMode: "append",
+    });
+    expect(fork.error, JSON.stringify(fork)).toBeUndefined();
+    expect(fork.result).toMatchObject({ providerThreadId: "thr_flavor_fork" });
+
+    const forkFile = join(sessionDir, "thr_flavor_fork.jsonl");
+    expect(existsSync(forkFile)).toBe(true);
+    const forked = SessionManager.open(
+      forkFile,
+      sessionDir,
+      harness.workspaceDir,
+    );
+    expect(forked.getLeafId()).toBe(checkpointId);
+    const launches = readFileSync(launchLog, "utf8").trim().split("\n");
+    expect(launches.some((line) => line.includes("--no-session"))).toBe(true);
+  },
+  30_000,
+);
