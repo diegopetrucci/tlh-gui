@@ -30,25 +30,23 @@ or hand off to another agent.
 
 ### Download the desktop app
 
-The recommended way to start using bb is the desktop app:
+The recommended way to start using tlh is the desktop app:
 
-**[Download the latest desktop app](https://github.com/get-bb/bb/releases/tag/desktop-latest)**
+**[Download the latest tlh desktop app](https://github.com/diegopetrucci/tlh-gui/releases/latest)**
 
-The desktop app supports macOS on Apple Silicon (arm64). The Linux x64 AppImage
-and the Windows x64 installer are alpha: expect problems, and please report
-them. Intel Mac users should run bb with `npx` instead. Native Windows needs
+The tlh desktop app supports macOS on Apple Silicon (arm64) only, and is signed
+and notarized. There are no Intel Mac, Linux or Windows builds of tlh. On those
+platforms you can run upstream bb with `npx` (see below), which is upstream
+bb, not tlh. Native Windows needs
 [Git for Windows](https://git-scm.com/download/win), which bb uses for Git and
 for environment setup scripts. You can also run bb inside
 [WSL2 (Windows Subsystem for Linux)](https://learn.microsoft.com/windows/wsl/install):
 install WSL2 first, then run the `npx` command below from your WSL2 (Linux)
 shell.
 
-Early adopters can install
-**[bb Nightly](https://github.com/get-bb/bb/releases/tag/desktop-nightly)**
-alongside the stable desktop app. It has a separate application identity,
-yellow icon, and auto-update feed.
+### Or run upstream bb anywhere with npx
 
-### Or run it anywhere with npx
+This runs the upstream `bb-app` package, not tlh.
 
 ```bash
 npx bb-app@latest
@@ -59,12 +57,6 @@ Then open `http://localhost:38886`.
 To control bb from outside bb with the `bb` CLI, open **Settings → General →
 Command line** and choose **Install**. See
 [The bb Command On PATH](./docs/configuration.md#the-bb-command-on-path).
-
-To run the newest automated build instead:
-
-```bash
-npx bb-app@nightly
-```
 
 npm 12 and later block dependency install scripts by default. bb needs those
 scripts to build its native add-ons. If your npm version is 12 or later, allow

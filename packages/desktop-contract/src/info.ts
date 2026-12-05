@@ -15,6 +15,7 @@ const bbDesktopDownloadStateSchema = z.enum([
 ]);
 
 export const bbDesktopInfoSchema = z.object({
+  bbAppVersion: z.string().min(1).optional(),
   downloadState: bbDesktopDownloadStateSchema.optional(),
   lastCheckedAt: isoUtcDateTimeSchema.nullable(),
   latestVersion: z.string().min(1).nullable(),
@@ -26,6 +27,14 @@ export const bbDesktopInfoSchema = z.object({
   version: z.string().min(1),
 });
 export type BbDesktopInfo = z.infer<typeof bbDesktopInfoSchema>;
+
+export function formatBbDesktopVersionLabel(
+  info: Pick<BbDesktopInfo, "bbAppVersion" | "version">,
+): string {
+  return info.bbAppVersion === undefined
+    ? `tlh ${info.version}`
+    : `tlh ${info.version} (based on bb ${info.bbAppVersion})`;
+}
 
 export const bbDesktopWindowStateSchema = z
   .object({

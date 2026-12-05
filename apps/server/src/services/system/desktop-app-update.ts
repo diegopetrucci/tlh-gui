@@ -62,36 +62,52 @@ export function createDesktopAppUpdateService(args: {
     }
   };
   let lastResult: SystemAppUpdateStatus["lastResult"] = null;
-  const initialized = mutateManagedJsonFile({
-    path,
-    read: readState,
-    mutate: (state) => {
-      if (state.pending === null) return state;
-      const updated = state.pending.to.version === args.currentVersion;
-      return {
-        ...state,
-        pending: null,
-        lastResult: {
-          ...state.pending,
-          finishedAt: new Date().toISOString(),
-          message: updated
-            ? null
-            : `bb started ${args.currentVersion} instead of ${state.pending.to.version}.`,
-          outcome: updated ? ("updated" as const) : ("failed" as const),
-          phase: updated ? null : ("startup" as const),
-        },
-      };
-    },
-  }).then((state) => {
+  const initialized = readState().then((state) => {
     lastResult = state.lastResult;
   });
   void initialized.catch((error: unknown) => {
     args.logger.warn({ error }, "Could not read desktop update state");
   });
+  let pendingSettled: Promise<void> | null = null;
+  const settlePending = (desktopVersion: string): Promise<void> => {
+    pendingSettled ??= initialized.then(async () => {
+      const state = await mutateManagedJsonFile({
+        path,
+        read: readState,
+        mutate: (current) => {
+          if (current.pending === null) return current;
+          const updated = current.pending.to.version === desktopVersion;
+          return {
+            ...current,
+            pending: null,
+            lastResult: {
+              ...current.pending,
+              finishedAt: new Date().toISOString(),
+              message: updated
+                ? null
+                : `tlh started ${desktopVersion} instead of ${current.pending.to.version}.`,
+              outcome: updated ? ("updated" as const) : ("failed" as const),
+              phase: updated ? null : ("startup" as const),
+            },
+          };
+        },
+      });
+      lastResult = state.lastResult;
+    });
+    return pendingSettled;
+  };
   const unsubscribe = args.channel.subscribe((next) => {
     updaterUnavailable = next === null;
-    if (next !== null) info = next;
-    args.notifyChanged();
+    if (next === null) {
+      args.notifyChanged();
+      return;
+    }
+    info = next;
+    void settlePending(next.version)
+      .catch((error: unknown) => {
+        args.logger.warn({ error }, "Could not settle desktop update state");
+      })
+      .finally(args.notifyChanged);
   });
 
   const refresh = async (forceRefresh: boolean): Promise<void> => {
@@ -114,13 +130,14 @@ export function createDesktopAppUpdateService(args: {
   }): Promise<AppUpdateServiceStatus> => {
     await initialized;
     await refresh(forceRefresh);
+    if (info !== null) await settlePending(info.version);
     const version = info?.pendingVersion ?? info?.latestVersion ?? null;
     return {
       ...(info?.supported === true
         ? { desktopUpdateSupported: true as const }
         : {}),
       support: { kind: "unsupported", reason: "desktop" },
-      current: { commit: null, version: args.currentVersion },
+      current: { commit: null, version: info?.version ?? args.currentVersion },
       available:
         info?.updateAvailable === true && version !== null
           ? {
@@ -190,7 +207,7 @@ export function createDesktopAppUpdateService(args: {
     const result = {
       acknowledged: false,
       finishedAt: new Date().toISOString(),
-      from: { commit: null, version: args.currentVersion },
+      from: { commit: null, version: info?.version ?? args.currentVersion },
       id: randomUUID(),
       logTail: [],
       message: null,
@@ -292,7 +309,7 @@ export function createDesktopAppUpdateService(args: {
           phase: "preparing",
           output: [],
           startedAt: new Date().toISOString(),
-          step: `Downloading bb-app ${status.available.version}`,
+          step: `Downloading tlh ${status.available.version}`,
           targetVersion: status.available.version,
         };
         args.notifyChanged();

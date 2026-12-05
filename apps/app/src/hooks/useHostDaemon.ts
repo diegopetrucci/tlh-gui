@@ -8,14 +8,21 @@ import {
   localHostStatusAtom,
   requestLocalHostDaemonAccessAtom,
 } from "@/lib/system-config-atoms";
-import { useAsyncAtomValue } from "@/lib/use-async-atom-value";
+import {
+  useAsyncAtomState,
+  useAsyncAtomValue,
+} from "@/lib/use-async-atom-value";
 
 export function useHostDaemon() {
   const localHostDaemonReachable = useAsyncAtomValue(
     localHostDaemonReachableAtom,
     false,
   );
-  const localDaemonHostId = useAsyncAtomValue(localHostDaemonHostIdAtom, null);
+  const localDaemonHostIdState = useAsyncAtomState(
+    localHostDaemonHostIdAtom,
+    null,
+  );
+  const localDaemonHostId = localDaemonHostIdState.data;
   const localHostStatus = useAsyncAtomValue(localHostStatusAtom, null);
   const localHostId = useAsyncAtomValue(localHostIdAtom, null);
 
@@ -34,6 +41,7 @@ export function useHostDaemon() {
 
   return {
     localDaemonHostId,
+    localDaemonHostIdSettled: !localDaemonHostIdState.isLoading,
     localHostId,
     hasDaemon,
     supportsNativeFolderPicker,

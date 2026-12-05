@@ -360,6 +360,7 @@ function useWebApp(): void {
     desktopApi: null,
     desktopInfo: null,
     isDesktop: false,
+    desktopInfoSettled: true,
   });
   useUpdateInventoryMock.mockReturnValue(makeInventory({}));
   vi.mocked(sdk.system.version).mockResolvedValue({
@@ -432,6 +433,7 @@ describe("UpdatesSettingsSection", () => {
       desktopApi: null,
       desktopInfo: null,
       isDesktop: false,
+      desktopInfoSettled: true,
     });
     const host = makeHost({ id: "host_1", name: "workstation" });
     useUpdateInventoryMock.mockReturnValue(
@@ -455,6 +457,7 @@ describe("UpdatesSettingsSection", () => {
       desktopApi: null,
       desktopInfo: null,
       isDesktop: false,
+      desktopInfoSettled: true,
     });
     useUpdateInventoryMock.mockReturnValue(
       makeInventory({
@@ -524,6 +527,7 @@ describe("UpdatesSettingsSection", () => {
         desktopApi: null,
         desktopInfo: null,
         isDesktop: false,
+        desktopInfoSettled: true,
       });
       useUpdateInventoryMock.mockReturnValue(updateInventory());
     });
@@ -547,6 +551,21 @@ describe("UpdatesSettingsSection", () => {
       expect(button.getAttribute("aria-expanded")).toBe("false");
       expect(releaseNotesPanel("0.47.0")).toBeNull();
       expect(recordTelemetryEvent).not.toHaveBeenCalled();
+    });
+
+    it("hides the notes toggle for a desktop-hosted server in a browser", async () => {
+      vi.mocked(sdk.system.appUpdate).mockResolvedValue(
+        makeAppUpdateStatus({
+          desktopUpdateSupported: true,
+          support: { kind: "unsupported", reason: "desktop" },
+        }),
+      );
+      renderSection();
+
+      await screen.findByText(/0\.0\.6/);
+      expect(
+        screen.queryByRole("button", { name: /^Changelog for/ }),
+      ).toBeNull();
     });
 
     it("offers the installed release's notes when no update is available", () => {
@@ -852,6 +871,7 @@ The published lede.
       desktopApi: null,
       desktopInfo: null,
       isDesktop: false,
+      desktopInfoSettled: true,
     });
     useUpdateInventoryMock.mockReturnValue(
       makeInventory({
@@ -924,6 +944,7 @@ The published lede.
       desktopApi: null,
       desktopInfo: null,
       isDesktop: false,
+      desktopInfoSettled: true,
     });
     const machine = makeMachine({
       host: makeHost({ id: "host_1", name: "workstation" }),
@@ -952,6 +973,7 @@ The published lede.
       desktopApi: null,
       desktopInfo: null,
       isDesktop: false,
+      desktopInfoSettled: true,
     });
     useUpdateInventoryMock.mockReturnValue(
       makeInventory({
@@ -997,6 +1019,7 @@ The published lede.
       desktopApi: null,
       desktopInfo: null,
       isDesktop: false,
+      desktopInfoSettled: true,
     });
     const stalledHost = makeHost({
       id: "host_3",
@@ -1058,6 +1081,7 @@ The published lede.
       desktopApi: null,
       desktopInfo: null,
       isDesktop: false,
+      desktopInfoSettled: true,
     });
     const host = makeHost({
       id: "host_1",
@@ -1097,6 +1121,7 @@ The published lede.
       desktopApi: null,
       desktopInfo: null,
       isDesktop: false,
+      desktopInfoSettled: true,
     });
     const host = makeHost({
       id: "host_1",
@@ -1157,6 +1182,7 @@ The published lede.
       desktopApi: null,
       desktopInfo: null,
       isDesktop: false,
+      desktopInfoSettled: true,
     });
     useUpdateInventoryMock.mockReturnValue(
       makeInventory({
@@ -1187,6 +1213,7 @@ The published lede.
       desktopApi: null,
       desktopInfo: null,
       isDesktop: false,
+      desktopInfoSettled: true,
     });
     const stalled = ["workstation", "studio-mac", "homelab"].map(
       (name, index) =>
@@ -1230,6 +1257,7 @@ The published lede.
       desktopApi: null,
       desktopInfo: null,
       isDesktop: false,
+      desktopInfoSettled: true,
     });
     const host = makeHost({ id: "host_1", name: "workstation" });
     const codexIssue = makeUpdateIssue({ provider: "codex" });
@@ -1319,6 +1347,7 @@ The published lede.
       desktopApi: null,
       desktopInfo: null,
       isDesktop: false,
+      desktopInfoSettled: true,
     });
     const host = makeHost({ id: "host_1", name: "workstation" });
     const withCommand = (
@@ -1365,6 +1394,7 @@ The published lede.
       desktopApi: null,
       desktopInfo: null,
       isDesktop: false,
+      desktopInfoSettled: true,
     });
     const host = makeHost({ id: "host_1", name: "workstation" });
     const withExecutable = (
@@ -1422,6 +1452,7 @@ The published lede.
       desktopApi: null,
       desktopInfo: null,
       isDesktop: false,
+      desktopInfoSettled: true,
     });
     const primary = makeHost({ id: "host_primary", name: "workstation" });
     const local = makeHost({ id: "host_local", name: "studio-mac" });
@@ -1467,6 +1498,7 @@ The published lede.
       desktopApi: null,
       desktopInfo: null,
       isDesktop: false,
+      desktopInfoSettled: true,
     });
     const primary = makeHost({ id: "host_primary", name: "workstation" });
     hostDaemon.localDaemonHostId = primary.id;
@@ -1502,6 +1534,7 @@ The published lede.
       desktopApi: null,
       desktopInfo: null,
       isDesktop: false,
+      desktopInfoSettled: true,
     });
     const host = makeHost({ id: "host_1", name: "workstation" });
     const cursorIssue = makeUpdateIssue({ provider: "acp-cursor" });
@@ -1532,6 +1565,7 @@ The published lede.
       desktopApi: null,
       desktopInfo: null,
       isDesktop: false,
+      desktopInfoSettled: true,
     });
     const host = makeHost({ id: "host_1", name: "workstation" });
     useUpdateInventoryMock.mockReturnValue(
@@ -1573,6 +1607,7 @@ The published lede.
       desktopApi: null,
       desktopInfo: null,
       isDesktop: false,
+      desktopInfoSettled: true,
     });
     const host = makeHost({ id: "host_1", name: "workstation" });
     useUpdateInventoryMock.mockReturnValue(
@@ -1615,6 +1650,7 @@ The published lede.
       desktopApi: null,
       desktopInfo: null,
       isDesktop: false,
+      desktopInfoSettled: true,
     });
     const host = makeHost({ id: "host_1", name: "workstation" });
     useUpdateInventoryMock.mockReturnValue(
@@ -1640,6 +1676,7 @@ The published lede.
       desktopApi: null,
       desktopInfo: null,
       isDesktop: false,
+      desktopInfoSettled: true,
     });
     const host = makeHost({ id: "host_1", name: "workstation" });
     const missingCodex = makeUpdateIssue({ provider: "codex" });
@@ -1681,6 +1718,7 @@ The published lede.
       desktopApi: null,
       desktopInfo: null,
       isDesktop: false,
+      desktopInfoSettled: true,
     });
     const host = makeHost({ id: "host_1", name: "workstation" });
     const codexIssue = makeUpdateIssue({ provider: "codex" });
@@ -1730,6 +1768,7 @@ The published lede.
       desktopApi: null,
       desktopInfo: null,
       isDesktop: false,
+      desktopInfoSettled: true,
     });
     const host = makeHost({ id: "host_1", name: "workstation" });
     useUpdateInventoryMock.mockReturnValue(
@@ -1796,6 +1835,7 @@ The published lede.
       desktopApi: null,
       desktopInfo: null,
       isDesktop: false,
+      desktopInfoSettled: true,
     });
     const host = makeHost({ id: "host_1", name: "workstation" });
     const issue = makeUpdateIssue({ provider: "claude-code" });
@@ -1866,6 +1906,7 @@ The published lede.
       desktopApi: null,
       desktopInfo: null,
       isDesktop: false,
+      desktopInfoSettled: true,
     });
     const availableVersion = {
       currentVersion: "0.0.5",
@@ -1911,6 +1952,7 @@ The published lede.
   it("checks for desktop updates through the desktop bridge", async () => {
     const desktopInfo: BbDesktopInfo = {
       downloadState: "downloaded",
+      bbAppVersion: "0.50.1",
       lastCheckedAt: null,
       latestVersion: "0.0.6",
       pendingVersion: "0.0.6",
@@ -1925,6 +1967,7 @@ The published lede.
       desktopApi: { checkForUpdates, installUpdate } as unknown as BbDesktopApi,
       desktopInfo,
       isDesktop: true,
+      desktopInfoSettled: true,
     });
     useUpdateInventoryMock.mockReturnValue(
       makeInventory({
@@ -1953,6 +1996,7 @@ The published lede.
   it("explains an unknown desktop release and retries through the desktop bridge", async () => {
     const desktopInfo: BbDesktopInfo = {
       downloadState: "idle",
+      bbAppVersion: "0.50.1",
       lastCheckedAt: "2026-07-19T00:00:00.000Z",
       latestVersion: null,
       pendingVersion: null,
@@ -1966,6 +2010,7 @@ The published lede.
       desktopApi: { checkForUpdates } as unknown as BbDesktopApi,
       desktopInfo,
       isDesktop: true,
+      desktopInfoSettled: true,
     });
     useUpdateInventoryMock.mockReturnValue(makeInventory({ desktopInfo }));
 
@@ -2021,6 +2066,7 @@ The published lede.
 
   it("does not claim a legacy desktop shell is downloading an available update", () => {
     const desktopInfo: BbDesktopInfo = {
+      bbAppVersion: "0.50.1",
       lastCheckedAt: null,
       latestVersion: "0.0.6",
       pendingVersion: null,
@@ -2033,6 +2079,7 @@ The published lede.
       desktopApi: {} as BbDesktopApi,
       desktopInfo,
       isDesktop: true,
+      desktopInfoSettled: true,
     });
     useUpdateInventoryMock.mockReturnValue(makeInventory({ desktopInfo }));
 
@@ -2045,6 +2092,7 @@ The published lede.
   it("retries a failed desktop download through the desktop bridge", async () => {
     const desktopInfo: BbDesktopInfo = {
       downloadState: "failed",
+      bbAppVersion: "0.50.1",
       lastCheckedAt: null,
       latestVersion: "0.0.6",
       pendingVersion: null,
@@ -2058,6 +2106,7 @@ The published lede.
       desktopApi: { checkForUpdates } as unknown as BbDesktopApi,
       desktopInfo,
       isDesktop: true,
+      desktopInfoSettled: true,
     });
     useUpdateInventoryMock.mockReturnValue(makeInventory({ desktopInfo }));
 
@@ -2079,6 +2128,7 @@ The published lede.
       desktopApi: null,
       desktopInfo: null,
       isDesktop: false,
+      desktopInfoSettled: true,
     });
     const laptop = makeHost({ id: "host_1", name: "laptop" });
     const homelab = makeHost({ id: "host_2", name: "homelab" });
@@ -2320,6 +2370,7 @@ The published lede.
       desktopApi: null,
       desktopInfo: null,
       isDesktop: false,
+      desktopInfoSettled: true,
     });
     const host = makeHost({ id: "host_1", name: "workstation" });
     const issue = makeManualUpdateIssue({ provider: "claude-code" });
@@ -2356,6 +2407,7 @@ The published lede.
       desktopApi: null,
       desktopInfo: null,
       isDesktop: false,
+      desktopInfoSettled: true,
     });
     useUpdateInventoryMock.mockReturnValue(makeInventory({ machines: [] }));
 
@@ -2915,6 +2967,7 @@ The published lede.
   } {
     const desktopInfo: BbDesktopInfo = {
       downloadState: "idle",
+      bbAppVersion: "0.50.1",
       lastCheckedAt: null,
       latestVersion: "0.0.5",
       pendingVersion: null,
@@ -2932,6 +2985,7 @@ The published lede.
       } as unknown as BbDesktopApi,
       desktopInfo,
       isDesktop: true,
+      desktopInfoSettled: true,
     });
     return { checkForUpdates, installUpdate };
   }
@@ -2987,6 +3041,7 @@ The published lede.
   it("adds a Desktop row above Server only while the desktop needs an update", async () => {
     const desktopInfo: BbDesktopInfo = {
       downloadState: "downloaded",
+      bbAppVersion: "0.50.1",
       lastCheckedAt: null,
       latestVersion: "0.0.6",
       pendingVersion: "0.0.6",
@@ -3003,6 +3058,7 @@ The published lede.
       } as unknown as BbDesktopApi,
       desktopInfo,
       isDesktop: true,
+      desktopInfoSettled: true,
     });
     useUpdateInventoryMock.mockReturnValue(desktopFleet());
     vi.mocked(sdk.system.appUpdate).mockResolvedValue(makeAppUpdateStatus());
@@ -3039,6 +3095,7 @@ The published lede.
     function useSeparateDesktop(overrides: Partial<BbDesktopInfo>): void {
       const desktopInfo: BbDesktopInfo = {
         downloadState: "idle",
+        bbAppVersion: "0.50.1",
         lastCheckedAt: null,
         latestVersion: "0.47.0",
         pendingVersion: null,
@@ -3055,6 +3112,7 @@ The published lede.
         } as unknown as BbDesktopApi,
         desktopInfo,
         isDesktop: true,
+        desktopInfoSettled: true,
       });
       useUpdateInventoryMock.mockReturnValue(desktopFleet());
       vi.mocked(sdk.system.appUpdate).mockResolvedValue(makeAppUpdateStatus());
@@ -3067,43 +3125,23 @@ The published lede.
       return bbCard;
     }
 
-    function notesButton(bbCard: HTMLElement, version: string): HTMLElement {
-      return within(bbCard).getByRole("button", {
-        name: `Changelog for tlh ${version}`,
-      });
-    }
-
-    it("opens the pending desktop release's notes under the Desktop row", async () => {
-      useSeparateDesktop({ latestVersion: "0.47.1", pendingVersion: "0.47.0" });
-      const bbCard = await renderBbCard();
-
-      expect(notesButton(bbCard, "0.0.6")).toBeDefined();
-      fireEvent.click(notesButton(bbCard, "0.47.0"));
-
-      const panel = within(bbCard).getByRole("region", {
-        name: "bb 0.47.0 changelog",
-      });
-      expect(notesButton(bbCard, "0.47.0").getAttribute("aria-controls")).toBe(
-        panel.id,
-      );
-      expect(notesButton(bbCard, "0.0.6").getAttribute("aria-expanded")).toBe(
-        "false",
-      );
-      expect(recordTelemetryEvent).toHaveBeenCalledExactlyOnceWith({
-        name: "release_notes_opened",
-        properties: { release_version: "0.47.0", view: "inline" },
-      });
-    });
-
-    it("offers the installed desktop release when no update is available", async () => {
+    it("shows the tlh desktop version with its bb base and no bb changelog", async () => {
       useSeparateDesktop({
-        lastCheckedAt: "2026-10-20T12:00:00.000Z",
-        latestVersion: null,
-        updateAvailable: false,
+        bbAppVersion: "0.50.1",
+        latestVersion: "0.47.1",
+        pendingVersion: "0.47.0",
+        version: "0.1.0",
       });
       const bbCard = await renderBbCard();
 
-      expect(notesButton(bbCard, "0.46.0")).toBeDefined();
+      expect(
+        within(bbCard).getByText("tlh 0.1.0 (based on bb 0.50.1)"),
+      ).toBeDefined();
+      expect(
+        within(bbCard).queryByRole("button", {
+          name: /^Changelog for tlh (0\.1\.0|0\.47\.0)$/u,
+        }),
+      ).toBeNull();
     });
   });
 
@@ -3173,6 +3211,28 @@ The published lede.
       expect(sdk.system.version).toHaveBeenCalledWith({ force: true });
     },
   );
+  it("labels a desktop-hosted server with the tlh version and its bb base", async () => {
+    useDesktopApp();
+    hostDaemon.localDaemonHostId = "host_primary";
+    useUpdateInventoryMock.mockReturnValue(desktopFleet());
+    vi.mocked(sdk.system.appUpdate).mockResolvedValue(
+      makeAppUpdateStatus({
+        current: { commit: null, version: "0.0.5" },
+        support: { kind: "unsupported", reason: "desktop" },
+        desktopUpdateSupported: true,
+      }),
+    );
+
+    renderSection();
+
+    expect(
+      await screen.findByText("tlh 0.0.5 (based on bb 0.50.1)"),
+    ).toBeDefined();
+    expect(
+      screen.queryByRole("button", { name: /^Changelog for/u }),
+    ).toBeNull();
+  });
+
   it.each(["host_primary", "host_laptop", null])(
     "uses the shared server update action for a desktop-hosted server viewed from %s",
     async (localHostId) => {

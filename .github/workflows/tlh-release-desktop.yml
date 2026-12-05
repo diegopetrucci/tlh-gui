@@ -1,0 +1,432 @@
+name: TLH Release Desktop
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish the tlh-gui-v<version> GitHub release and move desktop-latest. Only runs from main."
+        required: true
+        type: boolean
+        default: false
+
+env:
+  BB_DESKTOP_RELEASE_CHANNEL: latest
+  CSC_IDENTITY_AUTO_DISCOVERY: "false"
+  NODE_VERSION: "22.23.4"
+  PNPM_VERSION: "9.15.0"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tlh-release-desktop
+  cancel-in-progress: false
+
+jobs:
+  macos:
+    name: macOS arm64 desktop artifacts
+    runs-on: macos-15
+    timeout-minutes: 60
+    environment: tlh-release
+    outputs:
+      version: ${{ steps.release_version.outputs.version }}
+
+    steps:
+      - name: Require main
+        run: |
+          if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
+            echo "::error::tlh desktop releases and signed dry runs only run from main; this run is on ${GITHUB_REF}."
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+        with:
+          version: ${{ env.PNPM_VERSION }}
+          run_install: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Verify arm64 runner
+        run: test "$(uname -m)" = "arm64"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --prefer-offline
+
+      - name: Read the tlh desktop version
+        id: release_version
+        run: |
+          set -euo pipefail
+
+          version="$(node -p "require('./apps/desktop/package.json').version")"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Desktop version '${version}' is not a stable X.Y.Z version."
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "Building tlh desktop ${version}."
+
+      - name: Extract release notes from the fork changelog
+        if: inputs.publish
+        env:
+          VERSION: ${{ steps.release_version.outputs.version }}
+        run: |
+          set -euo pipefail
+
+          mkdir -p apps/desktop/release
+          notes_file="apps/desktop/release/release-notes.md"
+          awk -v heading="## ${VERSION}" '
+            $0 == heading { in_section = 1; next }
+            in_section && /^## / { exit }
+            in_section { print }
+          ' docs/tlh/CHANGELOG.md > "$notes_file"
+
+          if ! grep -q '[^[:space:]]' "$notes_file"; then
+            echo "::error::docs/tlh/CHANGELOG.md has no non-empty '## ${VERSION}' section."
+            exit 1
+          fi
+
+      - name: Typecheck desktop and launcher
+        run: pnpm exec turbo run typecheck --filter=@bb/desktop --filter=bb-app --output-logs=new-only
+
+      - name: Build desktop
+        run: pnpm exec turbo run build --filter=@bb/desktop --output-logs=new-only
+
+      - name: Install Electron before parallel tests
+        run: ELECTRON_RUN_AS_NODE=1 pnpm --filter @bb/desktop exec electron --version
+
+      - name: Test desktop and launcher
+        run: pnpm exec turbo run test --filter=@bb/desktop --filter=bb-app --force --output-logs=new-only
+
+      - name: Validate macOS signing secrets
+        env:
+          MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          MACOS_CERTIFICATE_NAME: ${{ secrets.MACOS_CERTIFICATE_NAME }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+
+          MISSING_SECRET_NAMES=()
+          for secret_name in MACOS_CERTIFICATE_P12 MACOS_CERTIFICATE_PASSWORD MACOS_CERTIFICATE_NAME APPLE_ID APPLE_APP_PASSWORD APPLE_TEAM_ID; do
+            if [[ -z "${!secret_name:-}" ]]; then
+              MISSING_SECRET_NAMES+=("$secret_name")
+            fi
+          done
+
+          if [[ "${#MISSING_SECRET_NAMES[@]}" -gt 0 ]]; then
+            echo "::error::tlh desktop releases are always signed and notarized. Missing secrets: ${MISSING_SECRET_NAMES[*]}."
+            exit 1
+          fi
+
+      # The generic update provider has no uploader, so --publish always only
+      # writes latest-mac.yml; the publish job owns release creation.
+      - name: Package arm64 desktop artifacts
+        env:
+          CSC_LINK: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          CSC_KEY_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          CSC_NAME: ${{ secrets.MACOS_CERTIFICATE_NAME }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: pnpm exec turbo run desktop:build --filter=@bb/desktop --force --output-logs=new-only
+
+      - name: Smoke test packaged desktop app
+        run: pnpm exec turbo run smoke:packaged --filter=@bb/desktop --force --output-logs=new-only
+
+      - name: Generate desktop version feed
+        run: pnpm --dir apps/desktop run desktop:version-feed
+
+      - name: Verify feed versions
+        env:
+          VERSION: ${{ steps.release_version.outputs.version }}
+        run: |
+          set -euo pipefail
+
+          cd apps/desktop/release
+          feed_version="$(node -p "require('./desktop-version.json').version")"
+          yml_version="$(sed -n 's/^version: *//p' latest-mac.yml | head -n 1)"
+          if [[ "$feed_version" != "$VERSION" || "$yml_version" != "$VERSION" ]]; then
+            echo "::error::Expected ${VERSION}; desktop-version.json has '${feed_version}', latest-mac.yml has '${yml_version}'."
+            exit 1
+          fi
+
+      - name: Verify signature and notarization
+        run: |
+          set -euo pipefail
+
+          cd apps/desktop/release
+          app="$(ls -d mac-arm64/*.app)"
+          dmg="$(ls ./*.dmg)"
+
+          verify_app() {
+            codesign --verify --deep --strict --verbose=2 "$1"
+            spctl -a -vv "$1"
+            xcrun stapler validate "$1"
+          }
+
+          verify_app "$app"
+
+          # electron-builder notarizes and staples the .app and leaves the
+          # dmg wrapper unsigned, so validate the app users drag out of it.
+          mount_point="$(mktemp -d)"
+          hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$mount_point"
+          trap 'hdiutil detach "$mount_point" -force || true' EXIT
+          verify_app "$mount_point/$(basename "$app")"
+
+      - name: Upload desktop workflow artifacts
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: tlh-desktop-macos-arm64
+          retention-days: 14
+          path: |
+            apps/desktop/release/*.dmg
+            apps/desktop/release/*.zip
+            apps/desktop/release/*.blockmap
+            apps/desktop/release/latest-mac.yml
+            apps/desktop/release/desktop-version.json
+            apps/desktop/release/release-notes.md
+          if-no-files-found: error
+
+  publish:
+    name: Publish tlh desktop release
+    if: inputs.publish
+    needs: macos
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: tlh-release
+    permissions:
+      contents: write
+
+    steps:
+      - name: Require main
+        run: |
+          if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
+            echo "::error::Publishing is only allowed from main; this run is on ${GITHUB_REF}."
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download macOS desktop artifacts
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: tlh-desktop-macos-arm64
+          path: release
+
+      - name: Publish desktop release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.macos.outputs.version }}
+        run: |
+          set -euo pipefail
+
+          VERSION_TAG="tlh-gui-v${VERSION}"
+          MOVING_TAG="desktop-latest"
+          NOTES_FILE="release/release-notes.md"
+          LOOKUP_DIR="$(mktemp -d)"
+
+          fail() {
+            echo "::error::$*"
+            exit 1
+          }
+
+          add_required_glob() {
+            local matches=("$@")
+            if [[ ! -e "${matches[0]}" ]]; then
+              fail "No release artifact matched ${matches[0]}."
+            fi
+            RELEASE_ASSETS+=("${matches[@]}")
+          }
+
+          # Exact ref match: the peeled ^{} line when present, else the plain ref.
+          tag_sha() {
+            local tag="$1" listing
+            listing="$(git ls-remote --tags origin "refs/tags/${tag}" "refs/tags/${tag}^{}")"
+            awk -v peeled="refs/tags/${tag}^{}" -v plain="refs/tags/${tag}" '
+              $2 == peeled { p = $1 }
+              $2 == plain { l = $1 }
+              END { print (p != "" ? p : l) }
+            ' <<< "$listing"
+          }
+
+          # Writes release JSON to $2. Returns 3 only for "release not found";
+          # any other gh failure fails the job.
+          fetch_release() {
+            local tag="$1" out="$2" err="${2}.err"
+            if gh release view "$tag" --json isDraft,assets > "$out" 2> "$err"; then
+              return 0
+            fi
+            if grep -qi 'release not found' "$err"; then
+              return 3
+            fi
+            cat "$err" >&2
+            fail "gh release view ${tag} failed for a reason other than 'release not found'."
+          }
+
+          # Prints -1, 0 or 1 for semver a <=> b.
+          compare_versions() {
+            node -e '
+              const parse = (v) => {
+                const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(v);
+                if (!m) { console.error("Not a stable X.Y.Z version: " + v); process.exit(2); }
+                return m.slice(1).map(Number);
+              };
+              const [a, b] = [parse(process.argv[1]), parse(process.argv[2])];
+              for (let i = 0; i < 3; i++) {
+                if (a[i] !== b[i]) { console.log(a[i] > b[i] ? 1 : -1); process.exit(0); }
+              }
+              console.log(0);
+            ' "$1" "$2"
+          }
+
+          if [[ ! -s "$NOTES_FILE" ]]; then
+            fail "Release notes are missing from the macOS artifact."
+          fi
+
+          RELEASE_ASSETS=()
+          add_required_glob release/desktop-version.json
+          add_required_glob release/latest-mac.yml
+          add_required_glob release/*.dmg
+          add_required_glob release/*.zip
+          add_required_glob release/*.blockmap
+
+          ASSET_NAMES=()
+          for asset in "${RELEASE_ASSETS[@]}"; do
+            ASSET_NAMES+=("$(basename "$asset")")
+          done
+          NEW_ASSET_SET="$(printf '%s\n' "${ASSET_NAMES[@]}")"
+
+          # ---- Read-only lookups and guards: no public mutation before this block ends. ----
+
+          VERSION_TAG_SHA="$(tag_sha "$VERSION_TAG")"
+          VERSION_RELEASE_EXISTS=false
+          fetch_status=0
+          fetch_release "$VERSION_TAG" "$LOOKUP_DIR/version.json" || fetch_status=$?
+          if [[ "$fetch_status" -eq 0 ]]; then
+            VERSION_RELEASE_EXISTS=true
+          fi
+
+          if [[ -n "$VERSION_TAG_SHA" || "$VERSION_RELEASE_EXISTS" == "true" ]]; then
+            if [[ "$VERSION_TAG_SHA" != "$GITHUB_SHA" ]]; then
+              fail "Tag ${VERSION_TAG} is '${VERSION_TAG_SHA:-missing}', expected ${GITHUB_SHA}; refusing to touch an existing tlh release."
+            fi
+            if [[ "$VERSION_RELEASE_EXISTS" != "true" ]]; then
+              fail "Tag ${VERSION_TAG} exists but its release does not."
+            fi
+            if [[ "$(node -p "require('$LOOKUP_DIR/version.json').isDraft")" != "false" ]]; then
+              fail "Release ${VERSION_TAG} is a draft; refusing to promote it."
+            fi
+            for asset_name in "${ASSET_NAMES[@]}"; do
+              state="$(node -p "(require('$LOOKUP_DIR/version.json').assets.find((a) => a.name === process.argv[1]) || {}).state || ''" "$asset_name")"
+              if [[ "$state" != "uploaded" ]]; then
+                fail "Release ${VERSION_TAG} asset ${asset_name} is '${state:-missing}', not uploaded; refusing to modify it."
+              fi
+            done
+          fi
+
+          MOVING_EXISTS=false
+          fetch_status=0
+          fetch_release "$MOVING_TAG" "$LOOKUP_DIR/moving.json" || fetch_status=$?
+          if [[ "$fetch_status" -eq 0 ]]; then
+            MOVING_EXISTS=true
+          fi
+
+          if [[ "$MOVING_EXISTS" == "true" ]]; then
+            if ! node -e 'process.exit(require(process.argv[1]).assets.some((a) => a.name === "desktop-version.json") ? 0 : 1)' "$LOOKUP_DIR/moving.json"; then
+              fail "${MOVING_TAG} exists but has no desktop-version.json, so its version is unknown. Repair it by uploading the desktop-version.json of the release it should serve (see docs/tlh/RELEASING.md); there is no bypass."
+            fi
+            mkdir -p "$LOOKUP_DIR/current-feed"
+            gh release download "$MOVING_TAG" --pattern desktop-version.json --dir "$LOOKUP_DIR/current-feed" --clobber
+            CURRENT_VERSION="$(node -p "require('$LOOKUP_DIR/current-feed/desktop-version.json').version")"
+            comparison="$(compare_versions "$CURRENT_VERSION" "$VERSION")"
+            if [[ "$comparison" == "1" ]]; then
+              fail "${MOVING_TAG} is at ${CURRENT_VERSION}, newer than ${VERSION}; refusing backward promotion."
+            fi
+            if [[ "$comparison" == "0" ]]; then
+              MOVING_TAG_SHA="$(tag_sha "$MOVING_TAG")"
+              if [[ "$MOVING_TAG_SHA" != "$GITHUB_SHA" ]]; then
+                fail "${MOVING_TAG} already serves ${VERSION} at '${MOVING_TAG_SHA:-missing}', not ${GITHUB_SHA}; only a same-commit repair is allowed."
+              fi
+            fi
+          fi
+
+          # ---- Mutations. ----
+
+          PROMOTE_DIR="release"
+          if [[ "$VERSION_RELEASE_EXISTS" == "true" ]]; then
+            echo "Release ${VERSION_TAG} already exists for ${GITHUB_SHA} with all assets; promoting its published assets."
+            PROMOTE_DIR="published"
+            mkdir -p "$PROMOTE_DIR"
+            for asset_name in "${ASSET_NAMES[@]}"; do
+              gh release download "$VERSION_TAG" --pattern "$asset_name" --dir "$PROMOTE_DIR" --clobber
+              if [[ ! -s "${PROMOTE_DIR}/${asset_name}" ]]; then
+                fail "Downloaded asset ${asset_name} from ${VERSION_TAG} is missing or empty."
+              fi
+            done
+          else
+            gh release create "$VERSION_TAG" "${RELEASE_ASSETS[@]}" \
+              --target "$GITHUB_SHA" \
+              --title "tlh ${VERSION}" \
+              --notes-file "$NOTES_FILE" \
+              --latest
+          fi
+
+          PROMOTE_ASSETS=()
+          for asset_name in "${ASSET_NAMES[@]}"; do
+            PROMOTE_ASSETS+=("${PROMOTE_DIR}/${asset_name}")
+          done
+
+          MOVING_TITLE="tlh ${VERSION}"
+          MOVING_NOTES="Latest stable tlh desktop release metadata."
+
+          git tag -f "$MOVING_TAG" "$GITHUB_SHA"
+          git push --force origin "refs/tags/${MOVING_TAG}"
+
+          if [[ "$MOVING_EXISTS" == "true" ]]; then
+            gh release edit "$MOVING_TAG" \
+              --target "$GITHUB_SHA" \
+              --title "$MOVING_TITLE" \
+              --notes "$MOVING_NOTES" \
+              --latest=false
+
+            gh release upload "$MOVING_TAG" --clobber "$PROMOTE_DIR"/*.dmg "$PROMOTE_DIR"/*.zip "$PROMOTE_DIR"/*.blockmap
+            gh release upload "$MOVING_TAG" --clobber "$PROMOTE_DIR/latest-mac.yml"
+            gh release upload "$MOVING_TAG" --clobber "$PROMOTE_DIR/desktop-version.json"
+
+            gh release view "$MOVING_TAG" --json assets --jq '.assets[].name' | while IFS= read -r asset_name; do
+              if [[ -n "$asset_name" ]] && ! grep -Fxq -- "$asset_name" <<< "$NEW_ASSET_SET"; then
+                gh release delete-asset "$MOVING_TAG" "$asset_name" --yes
+              fi
+            done
+          else
+            gh release create "$MOVING_TAG" "${PROMOTE_ASSETS[@]}" \
+              --target "$GITHUB_SHA" \
+              --title "$MOVING_TITLE" \
+              --notes "$MOVING_NOTES" \
+              --latest=false
+          fi
+
+      - name: Summarize
+        env:
+          VERSION: ${{ needs.macos.outputs.version }}
+        run: |
+          {
+            echo "## tlh desktop"
+            echo
+            echo "- version: ${VERSION}"
+            echo "- release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/tlh-gui-v${VERSION}"
+            echo "- feed URL: https://github.com/${GITHUB_REPOSITORY}/releases/download/desktop-latest/desktop-version.json"
+          } >> "$GITHUB_STEP_SUMMARY"

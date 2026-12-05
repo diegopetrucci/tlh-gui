@@ -2,11 +2,23 @@
 
 ## Unreleased (tlh-gui)
 
+## 0.1.0
+
+First public tlh desktop release, based on bb 0.50.1 (macOS Apple Silicon, signed and notarized).
+
 ### Branding
 
 - The app now says "tlh" and shows a tangerine tile with a white "tlh" mark: window and page titles, the launch screen, onboarding, Settings > Updates, update prompts and the sidebar update card (which now wraps so both full versions fit), the crash screen, the Windows installer wait screen and the built-in skills rows (which now show the tile and a "Ships with tlh" tooltip). Other "bb" wording stays.
 - Built-in plugins and skills are now labelled "Built in" with the tile instead of "BB Official", and the Built in author avatar no longer loads from GitHub.
 - The desktop app is now named tlh and uses the tangerine tile as its icon. A local build now produces `apps/desktop/release/mac-arm64/tlh.app` instead of `tlh gui.app`. Your data and settings stay in the same folder (the desktop app keeps using its existing profile directory), and your ports, bundle identifier and release file names stay the same.
+
+### Versioning
+
+- The desktop app now has its own tlh version, starting at 0.1.0, separate from the bb version it is based on (0.50.1). Settings > Updates, About and the update card show "tlh 0.1.0 (based on bb 0.50.1)", and desktop updates are checked against the tlh version. Plugin compatibility and npm installs still use the bb version.
+
+### Security
+
+- The desktop app now ships Electron 44.12.1 (Node 24.23.0), up from 44.10.2, which covers Node's 24.22.3 security release (including a remotely reachable TLS crash) and CVE-2026-111497.
 
 ### Upstream desktop-v0.50.1 intake
 

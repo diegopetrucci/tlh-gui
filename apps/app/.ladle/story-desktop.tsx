@@ -7,6 +7,7 @@ import type {
 } from "@bb/desktop-contract";
 
 const STORY_DESKTOP_INFO: BbDesktopInfo = {
+  bbAppVersion: "0.50.1",
   lastCheckedAt: null,
   latestVersion: null,
   pendingVersion: null,

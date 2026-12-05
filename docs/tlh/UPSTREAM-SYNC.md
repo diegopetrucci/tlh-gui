@@ -81,7 +81,7 @@ These repo-local configs are intentional:
 - `remote.origin.pruneTags=false`: with a global `fetch.pruneTags=true`, `git fetch origin` prunes every local tag that origin lacks; because `upstream/*` tags are never pushed to origin, all of them would be deleted (observed after the bootstrap PR merge — all upstream tags were removed and had to be re-fetched). This setting preserves namespaced upstream tags across origin fetches.
 - `push.followTags=false`: stops a global `push.followTags=true` from pushing upstream's annotated tags to origin.
 
-The prefix-namespaced tag refspec (`+refs/tags/*:refs/tags/upstream/*`) means moving upstream tags (`desktop-latest`, `desktop-nightly`) are force-updated under `upstream/*` and never collide with fork tags. Fork release tags use `tlh-gui-v*`.
+The prefix-namespaced tag refspec (`+refs/tags/*:refs/tags/upstream/*`) means moving upstream tags (`desktop-latest`, `desktop-nightly`) are force-updated under `upstream/*` and never collide with fork tags. Fork release tags use `tlh-gui-v*` (see [`RELEASING.md`](./RELEASING.md)).
 
 ## 5. Workflow policy
 

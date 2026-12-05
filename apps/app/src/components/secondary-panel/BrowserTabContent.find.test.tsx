@@ -51,6 +51,7 @@ vi.mock("@/hooks/queries/system-queries", () => ({
 }));
 
 const desktopInfo = {
+  bbAppVersion: "0.50.1",
   lastCheckedAt: null,
   latestVersion: null,
   pendingVersion: null,

@@ -1,5 +1,8 @@
+import { formatBbDesktopVersionLabel } from "@bb/desktop-contract";
+
 export interface DesktopAboutFacts {
   applicationName: string;
+  bbAppVersion: string;
   buildDate: string;
   channel: "latest" | "nightly";
   commit: string;
@@ -73,7 +76,7 @@ export function buildDesktopAboutDetails(
   nowMs: number | null,
 ): string {
   const lines: [string, string][] = [
-    ["Version", facts.version],
+    ["Version", formatBbDesktopVersionLabel(facts)],
     ["Build Type", facts.channel === "nightly" ? "Nightly" : "Stable"],
     ["Commit", facts.commit],
     ["Date", formatBuildDate(facts.buildDate, nowMs)],
@@ -112,13 +115,13 @@ export function createDesktopAboutPanelOptions(
   if (facts.platform === "linux") {
     return {
       applicationName: facts.applicationName,
-      applicationVersion: `${facts.version}\n\n${details}`,
+      applicationVersion: `${formatBbDesktopVersionLabel(facts)}\n\n${details}`,
     };
   }
 
   return {
     applicationName: facts.applicationName,
-    applicationVersion: facts.version,
+    applicationVersion: formatBbDesktopVersionLabel(facts),
     credits: details,
   };
 }

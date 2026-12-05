@@ -83,7 +83,7 @@ describe("bump-version", () => {
     expect(readVersion(repoRoot, "apps/desktop/package.json")).toBe("0.0.6");
   });
 
-  it("rejects a bump lower than the highest current target version", () => {
+  it("rejects a bump that is not greater than the bb-app version", () => {
     const repoRoot = createTestRepo({
       bbAppVersion: "0.0.6",
       desktopVersion: "0.0.9",
@@ -92,38 +92,93 @@ describe("bump-version", () => {
       repoRoot,
       "packages/bb-app/package.json",
     );
+    const result = runScript(repoRoot, ["0.0.6"]);
+
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain(
+      "New version 0.0.6 must be greater than current max 0.0.6 across bb-app=0.0.6.",
+    );
+    expect(readPackageContent(repoRoot, "packages/bb-app/package.json")).toBe(
+      originalBbAppContent,
+    );
+  });
+
+  it("bumps only bb-app and leaves the desktop version alone", () => {
+    const repoRoot = createTestRepo({
+      bbAppVersion: "0.50.1",
+      desktopVersion: "0.1.0",
+    });
     const originalDesktopContent = readPackageContent(
       repoRoot,
       "apps/desktop/package.json",
     );
-    const result = runScript(repoRoot, ["0.0.7"]);
+    const result = runScript(repoRoot, ["--minor"]);
 
-    expect(result.status).not.toBe(0);
-    expect(result.stderr).toContain(
-      "New version 0.0.7 must be greater than current max 0.0.9 across bb-app=0.0.6 @bb/desktop=0.0.9.",
-    );
-    expect(readPackageContent(repoRoot, "packages/bb-app/package.json")).toBe(
-      originalBbAppContent,
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("Bumped: bb-app → 0.51.0");
+    expect(readVersion(repoRoot, "packages/bb-app/package.json")).toBe(
+      "0.51.0",
     );
     expect(readPackageContent(repoRoot, "apps/desktop/package.json")).toBe(
       originalDesktopContent,
     );
   });
 
-  it("updates both package versions for a valid version argument", () => {
-    const repoRoot = createTestRepo({
-      bbAppVersion: "0.0.6",
-      desktopVersion: "0.0.6",
-    });
-    const result = runScript(repoRoot, ["0.0.7"]);
+  it.each([
+    ["--patch", "0.1.1"],
+    ["--minor", "0.2.0"],
+    ["--major", "1.0.0"],
+    ["0.3.0", "0.3.0"],
+  ])(
+    "bumps only the desktop version with --desktop %s",
+    (argument, expected) => {
+      const repoRoot = createTestRepo({
+        bbAppVersion: "0.50.1",
+        desktopVersion: "0.1.0",
+      });
+      const originalBbAppContent = readPackageContent(
+        repoRoot,
+        "packages/bb-app/package.json",
+      );
+      const result = runScript(repoRoot, ["--desktop", argument]);
 
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain("Bumped: bb-app + @bb/desktop → 0.0.7");
-    expect(readVersion(repoRoot, "packages/bb-app/package.json")).toBe("0.0.7");
-    expect(readVersion(repoRoot, "apps/desktop/package.json")).toBe("0.0.7");
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(`Bumped: @bb/desktop → ${expected}`);
+      expect(readVersion(repoRoot, "apps/desktop/package.json")).toBe(expected);
+      expect(readPackageContent(repoRoot, "packages/bb-app/package.json")).toBe(
+        originalBbAppContent,
+      );
+    },
+  );
+
+  it("rejects a desktop bump that is not greater than the desktop version", () => {
+    const repoRoot = createTestRepo({
+      bbAppVersion: "0.50.1",
+      desktopVersion: "0.1.0",
+    });
+    const result = runScript(repoRoot, ["--desktop", "0.0.9"]);
+
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain(
+      "New version 0.0.9 must be greater than current max 0.1.0 across @bb/desktop=0.1.0.",
+    );
+    expect(readVersion(repoRoot, "apps/desktop/package.json")).toBe("0.1.0");
   });
 
-  it("restores the first package file when the second rename fails", async () => {
+  it("requires exactly one version argument after --desktop", () => {
+    const repoRoot = createTestRepo({
+      bbAppVersion: "0.50.1",
+      desktopVersion: "0.1.0",
+    });
+
+    expect(runScript(repoRoot, ["--desktop"]).status).not.toBe(0);
+    expect(
+      runScript(repoRoot, ["--desktop", "0.2.0", "0.3.0"]).status,
+    ).not.toBe(0);
+    expect(readVersion(repoRoot, "apps/desktop/package.json")).toBe("0.1.0");
+  });
+
+  it("restores the file and leaves no temp files when the rename fails", async () => {
     const repoRoot = createTestRepo({
       bbAppVersion: "0.0.6",
       desktopVersion: "0.0.6",
@@ -132,11 +187,7 @@ describe("bump-version", () => {
       repoRoot,
       "packages/bb-app/package.json",
     );
-    const originalDesktopContent = readPackageContent(
-      repoRoot,
-      "apps/desktop/package.json",
-    );
-    const { fileSystem, getRenameCalls } = createRenameFailingFileSystem(2);
+    const { fileSystem, getRenameCalls } = createRenameFailingFileSystem(1);
 
     await expect(
       bumpVersion({
@@ -147,19 +198,68 @@ describe("bump-version", () => {
       }),
     ).rejects.toThrow("simulated rename failure");
 
-    expect(getRenameCalls()).toBe(2);
+    expect(getRenameCalls()).toBe(1);
     expect(readPackageContent(repoRoot, "packages/bb-app/package.json")).toBe(
       originalBbAppContent,
-    );
-    expect(readPackageContent(repoRoot, "apps/desktop/package.json")).toBe(
-      originalDesktopContent,
     );
     expect(
       readdirSync(join(repoRoot, "packages", "bb-app")),
     ).not.toContainEqual(expect.stringMatching(/^\.tmp-/u));
-    expect(readdirSync(join(repoRoot, "apps", "desktop"))).not.toContainEqual(
-      expect.stringMatching(/^\.tmp-/u),
+  });
+});
+
+describe("check-version-lockstep", () => {
+  const lockstepScriptPath = fileURLToPath(
+    new URL(
+      "../../../.github/workflows/check-version-lockstep.mjs",
+      import.meta.url,
+    ),
+  );
+
+  function runLockstep(versions) {
+    const repoRoot = createTestRepo(versions);
+    const workflowsDir = join(repoRoot, ".github", "workflows");
+    const libDir = join(repoRoot, "scripts", "lib");
+    mkdirSync(workflowsDir, { recursive: true });
+    mkdirSync(libDir, { recursive: true });
+    writeFileSync(
+      join(workflowsDir, "check-version-lockstep.mjs"),
+      readFileSync(lockstepScriptPath),
     );
+    writeFileSync(
+      join(libDir, "semver.mjs"),
+      readFileSync(
+        fileURLToPath(
+          new URL("../../../scripts/lib/semver.mjs", import.meta.url),
+        ),
+      ),
+    );
+
+    return spawnSync(
+      process.execPath,
+      [join(workflowsDir, "check-version-lockstep.mjs")],
+      { encoding: "utf8" },
+    );
+  }
+
+  it("passes and reports both versions when desktop and bb-app differ", () => {
+    const result = runLockstep({
+      bbAppVersion: "0.50.1",
+      desktopVersion: "0.1.0",
+    });
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("bb-app=0.50.1 @bb/desktop=0.1.0");
+  });
+
+  it("fails when a version is not valid semver", () => {
+    const result = runLockstep({
+      bbAppVersion: "0.50.1",
+      desktopVersion: "not-semver",
+    });
+
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("Invalid semver for @bb/desktop");
   });
 });
 
@@ -182,7 +282,7 @@ describe("prepare-nightly-version", () => {
     );
   });
 
-  it("updates bb-app and desktop to the same nightly version", async () => {
+  it("updates only bb-app to the nightly version", async () => {
     const repoRoot = createTestRepo({
       bbAppVersion: "1.2.3",
       desktopVersion: "1.2.3",
@@ -198,8 +298,6 @@ describe("prepare-nightly-version", () => {
     expect(readVersion(repoRoot, "packages/bb-app/package.json")).toBe(
       "1.2.4-nightly.987654.1",
     );
-    expect(readVersion(repoRoot, "apps/desktop/package.json")).toBe(
-      "1.2.4-nightly.987654.1",
-    );
+    expect(readVersion(repoRoot, "apps/desktop/package.json")).toBe("1.2.3");
   });
 });

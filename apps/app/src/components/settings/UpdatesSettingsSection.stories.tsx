@@ -87,6 +87,7 @@ const IN_APP_UPDATE: SystemAppUpdateStatus = {
 };
 
 const DESKTOP_UPDATE = {
+  bbAppVersion: "0.50.1",
   lastCheckedAt: "2026-07-19T00:00:00.000Z",
   latestVersion: "0.39.0",
   pendingVersion: "0.39.0",
@@ -1052,6 +1053,7 @@ export function RowVariations() {
                 systemVersion={undefined}
                 desktopInfo={{
                   ...DESKTOP_UPDATE,
+                  bbAppVersion: "0.50.1",
                   lastCheckedAt: null,
                   latestVersion: null,
                   pendingVersion: null,
@@ -1077,6 +1079,7 @@ export function RowVariations() {
                 systemVersion={undefined}
                 desktopInfo={{
                   ...DESKTOP_UPDATE,
+                  bbAppVersion: "0.50.1",
                   lastCheckedAt: null,
                   latestVersion: null,
                   pendingVersion: null,

@@ -346,6 +346,7 @@ describe("desktop build", () => {
 
     expect(preloadSource).toContain(desktopVersion);
     expect(preloadSource).not.toContain("BB_DESKTOP_VERSION");
+    expect(preloadSource).not.toContain("BB_DESKTOP_BB_APP_VERSION");
     expect(preloadSource).not.toContain("getDesktopVersion(process.env");
 
     expect(bridgeSource).toContain('import "bb-app/dist/bb-app.js"');

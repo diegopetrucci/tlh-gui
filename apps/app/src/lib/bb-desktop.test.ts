@@ -15,6 +15,7 @@ import {
 } from "./bb-desktop";
 
 const desktopInfo: BbDesktopInfo = {
+  bbAppVersion: "0.50.1",
   lastCheckedAt: null,
   latestVersion: null,
   pendingVersion: null,

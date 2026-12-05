@@ -216,6 +216,7 @@ describe("desktop auto-update service", () => {
     const messages = createLoggerMessages();
 
     createDesktopAutoUpdateService({
+      bbAppVersion: "0.50.1",
       currentVersion: "0.0.1",
       enabled: true,
       forceDevUpdateConfig: false,
@@ -236,6 +237,7 @@ describe("desktop auto-update service", () => {
     const updater = new DesktopAutoUpdaterAdapterStub();
     const messages = createLoggerMessages();
     const service = createDesktopAutoUpdateService({
+      bbAppVersion: "0.50.1",
       currentVersion: "0.0.1",
       enabled: true,
       forceDevUpdateConfig: false,
@@ -249,6 +251,7 @@ describe("desktop auto-update service", () => {
 
     expect(updater.downloadUpdateCalls).toBe(1);
     expect(service.getInfo()).toEqual({
+      bbAppVersion: "0.50.1",
       downloadState: "downloading",
       lastCheckedAt: checkedAt,
       latestVersion: "0.0.2",
@@ -262,6 +265,7 @@ describe("desktop auto-update service", () => {
     updater.emitUpdateDownloaded(createDownloadedEvent("0.0.2"));
 
     expect(service.getInfo()).toEqual({
+      bbAppVersion: "0.50.1",
       downloadState: "downloaded",
       lastCheckedAt: checkedAt,
       latestVersion: "0.0.2",
@@ -284,6 +288,7 @@ describe("desktop auto-update service", () => {
     const download = createDeferredDownload();
     updater.downloadUpdateResult = download.promise;
     createDesktopAutoUpdateService({
+      bbAppVersion: "0.50.1",
       currentVersion: "0.0.1",
       enabled: true,
       forceDevUpdateConfig: false,
@@ -312,6 +317,7 @@ describe("desktop auto-update service", () => {
     const updater = new DesktopAutoUpdaterAdapterStub();
     const messages = createLoggerMessages();
     const service = createDesktopAutoUpdateService({
+      bbAppVersion: "0.50.1",
       currentVersion: "0.0.1",
       enabled: true,
       forceDevUpdateConfig: false,
@@ -331,6 +337,7 @@ describe("desktop auto-update service", () => {
     expect(messages.errors[0]).toContain("download failed");
     expect(messages.errors[0]).toContain("signature rejected");
     expect(service.getInfo()).toEqual({
+      bbAppVersion: "0.50.1",
       downloadState: "failed",
       lastCheckedAt: checkedAt,
       latestVersion: "0.0.2",
@@ -346,6 +353,7 @@ describe("desktop auto-update service", () => {
     const updater = new DesktopAutoUpdaterAdapterStub();
     updater.updateCheckResult = createUpdateCheckResult("0.0.2");
     const service = createDesktopAutoUpdateService({
+      bbAppVersion: "0.50.1",
       currentVersion: "0.0.1",
       enabled: true,
       forceDevUpdateConfig: false,
@@ -359,6 +367,7 @@ describe("desktop auto-update service", () => {
 
     expect(updater.checkForUpdatesCalls).toBe(1);
     expect(info).toEqual({
+      bbAppVersion: "0.50.1",
       downloadState: "idle",
       lastCheckedAt: checkedAt,
       latestVersion: "0.0.2",
@@ -375,6 +384,7 @@ describe("desktop auto-update service", () => {
     updater.updateCheckResult = createUpdateCheckResult("0.0.2");
     let currentTime = Date.parse(checkedAt);
     const service = createDesktopAutoUpdateService({
+      bbAppVersion: "0.50.1",
       currentVersion: "0.0.1",
       enabled: true,
       forceDevUpdateConfig: false,
@@ -397,6 +407,7 @@ describe("desktop auto-update service", () => {
     expect(updater.checkForUpdatesCalls).toBe(2);
     expect(updater.downloadUpdateCalls).toBe(1);
     expect(service.getInfo()).toEqual({
+      bbAppVersion: "0.50.1",
       downloadState: "downloaded",
       lastCheckedAt: new Date(currentTime).toISOString(),
       latestVersion: "0.0.2",
@@ -411,6 +422,7 @@ describe("desktop auto-update service", () => {
   it("replaces a downloaded update when a newer version is published", async () => {
     const updater = new DesktopAutoUpdaterAdapterStub();
     const service = createDesktopAutoUpdateService({
+      bbAppVersion: "0.50.1",
       currentVersion: "0.0.1",
       enabled: true,
       forceDevUpdateConfig: false,
@@ -455,6 +467,7 @@ describe("desktop auto-update service", () => {
   it("keeps a downloaded update when a later check reports nothing newer", () => {
     const updater = new DesktopAutoUpdaterAdapterStub();
     const service = createDesktopAutoUpdateService({
+      bbAppVersion: "0.50.1",
       currentVersion: "0.0.1",
       enabled: true,
       forceDevUpdateConfig: false,
@@ -482,6 +495,7 @@ describe("desktop auto-update service", () => {
       isPackaged: false,
     });
     const service = createDesktopAutoUpdateService({
+      bbAppVersion: "0.50.1",
       currentVersion: "0.0.1",
       enabled,
       forceDevUpdateConfig: false,
@@ -608,6 +622,7 @@ describe("macOS native preparation", () => {
         .spyOn(updater, "quitAndInstall")
         .mockImplementation(() => undefined);
       const service = createDesktopAutoUpdateService({
+        bbAppVersion: "0.50.1",
         currentVersion: "0.0.1",
         enabled: true,
         forceDevUpdateConfig: false,

@@ -16,6 +16,7 @@ interface DesktopUpdateLogger {
 }
 
 interface ParseDesktopVersionFeedArgs {
+  bbAppVersion: string;
   channel: BbDesktopVersionFeed["channel"];
   checkedAt: string;
   currentVersion: string;
@@ -40,6 +41,7 @@ type DesktopVersionFeedParseResult =
 
 interface CreateDesktopUpdateServiceArgs {
   channel: BbDesktopVersionFeed["channel"];
+  bbAppVersion: string;
   currentVersion: string;
   enabled: boolean;
   feedUrl: string;
@@ -61,9 +63,11 @@ interface ApplyFailureArgs {
 
 function createBaseInfo(
   currentVersion: string,
+  bbAppVersion: string,
   platform: BbDesktopInfo["platform"],
 ): BbDesktopInfo {
   return {
+    bbAppVersion,
     lastCheckedAt: null,
     latestVersion: null,
     pendingVersion: null,
@@ -126,6 +130,7 @@ export function parseDesktopVersionFeed(
   return {
     feed: parsedFeed.data,
     info: {
+      bbAppVersion: args.bbAppVersion,
       lastCheckedAt: args.checkedAt,
       latestVersion: parsedFeed.data.version,
       pendingVersion: null,
@@ -167,7 +172,11 @@ export function createDesktopUpdateService(
   const fetchImpl = args.fetchImpl ?? fetch;
   const scheduler = createDesktopUpdateScheduler({
     enabled: args.enabled,
-    initialInfo: createBaseInfo(args.currentVersion, args.platform),
+    initialInfo: createBaseInfo(
+      args.currentVersion,
+      args.bbAppVersion,
+      args.platform,
+    ),
     now: args.now ?? (() => Date.now()),
     runCheck,
   });
@@ -200,6 +209,7 @@ export function createDesktopUpdateService(
     const parsed = parseDesktopVersionFeed({
       channel: args.channel,
       checkedAt,
+      bbAppVersion: args.bbAppVersion,
       currentVersion: args.currentVersion,
       payloadText,
       platform: args.platform,

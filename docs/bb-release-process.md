@@ -58,9 +58,10 @@ for them, because they build from source and never read npm.
 
 - Publish only from `main`.
 - Publish only a version that exists in `packages/bb-app/package.json`.
-- Keep `packages/bb-app/package.json` and `apps/desktop/package.json` versions
-  locked together. The desktop app displays the same release version and CI
-  rejects mismatches.
+- In this fork `packages/bb-app/package.json` keeps upstream's version and
+  `apps/desktop/package.json` has its own tlh version; CI only checks that both
+  are valid semver. Bump the desktop alone with
+  `node scripts/bump-version.mjs --desktop ...`.
 - Do not ask for an npm OTP during the normal release path.
 - Do not run `npm publish` locally unless the user explicitly asks for the
   emergency fallback.
@@ -99,7 +100,7 @@ If any input is unclear, ask before bumping the version.
    npm view bb-app version dist-tags versions --json
    ```
 
-3. Bump the lockstep release versions.
+3. Bump the bb-app release version (use `--desktop` for the desktop version).
 
    Prefer a minor release for the normal stable loop:
 
@@ -116,9 +117,8 @@ If any input is unclear, ask before bumping the version.
    node scripts/bump-version.mjs 0.0.1
    ```
 
-   This updates `packages/bb-app/package.json` and
-   `apps/desktop/package.json`. Do not run `npm version` directly in
-   `packages/bb-app`; CI enforces these versions in lockstep.
+   This updates `packages/bb-app/package.json` only. Do not run `npm version`
+   directly in `packages/bb-app`.
 
 4. Update the release notes. Add the new version's section to the repo-root
    `CHANGELOG.md`, and add its entry (ship date and headline) to

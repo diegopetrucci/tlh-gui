@@ -116,6 +116,7 @@ import {
   BB_DESKTOP_WRITE_CLIPBOARD_CHANNEL,
 } from "./desktop-window-command-ipc.js";
 import {
+  getDesktopBbAppVersion,
   getDesktopVersion,
   resolveBbDesktopPlatform,
 } from "./desktop-platform.js";
@@ -123,6 +124,7 @@ import { STARTUP_ACTION_CHANNEL } from "./local-view.js";
 
 function createInitialDesktopInfo(): BbDesktopInfo {
   return {
+    bbAppVersion: getDesktopBbAppVersion(process.env.BB_DESKTOP_BB_APP_VERSION),
     downloadState: "idle",
     lastCheckedAt: null,
     latestVersion: null,
@@ -468,6 +470,7 @@ const bbDesktopApi: BbDesktopApi = {
   get updateDownloaded() {
     return currentInfo.updateDownloaded;
   },
+  bbAppVersion: currentInfo.bbAppVersion,
   version: currentInfo.version,
   checkForUpdates() {
     return invokeDesktopInfo(BB_DESKTOP_CHECK_FOR_UPDATES_CHANNEL);

@@ -20,6 +20,7 @@ import {
 import { BrowserTabContent } from "./BrowserTabContent";
 
 const desktopInfo = {
+  bbAppVersion: "0.50.1",
   lastCheckedAt: null,
   latestVersion: null,
   pendingVersion: null,

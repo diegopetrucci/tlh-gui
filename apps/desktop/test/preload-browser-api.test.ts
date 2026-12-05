@@ -63,6 +63,7 @@ const electronMock = vi.hoisted(() => {
   ) => void;
 
   const desktopInfo: BbDesktopInfo = {
+    bbAppVersion: "0.0.0-bb-test",
     lastCheckedAt: null,
     latestVersion: null,
     pendingVersion: null,
@@ -161,6 +162,7 @@ async function loadPreload(): Promise<BbDesktopApi> {
   electronMock.reset();
   vi.resetModules();
   process.env.BB_DESKTOP_VERSION = "0.0.0-test";
+  process.env.BB_DESKTOP_BB_APP_VERSION = "0.0.0-bb-test";
   await import("../src/preload.js");
   const api = electronMock.exposedApi;
   expect(electronMock.exposedName).toBe("bbDesktop");
@@ -647,6 +649,7 @@ describe("desktop preload browser API", () => {
     emitIpcPayload({
       channel: BB_DESKTOP_INFO_CHANGED_CHANNEL,
       payload: {
+        bbAppVersion: "0.0.0-bb-test",
         lastCheckedAt: null,
         latestVersion: null,
         pendingVersion: null,

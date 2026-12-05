@@ -6,11 +6,13 @@ interface DesktopUpdateInfo {
   desktopApi: BbDesktopApi | null;
   desktopInfo: BbDesktopInfo | null;
   isDesktop: boolean;
+  desktopInfoSettled: boolean;
 }
 
 export function useDesktopUpdateInfo(): DesktopUpdateInfo {
   const [desktopApi] = useState<BbDesktopApi | null>(() => getBbDesktopInfo());
   const [desktopInfo, setDesktopInfo] = useState<BbDesktopInfo | null>(null);
+  const [fetchSettled, setFetchSettled] = useState(false);
 
   useEffect(() => {
     const api = getBbDesktopInfo();
@@ -26,7 +28,12 @@ export function useDesktopUpdateInfo(): DesktopUpdateInfo {
           setDesktopInfo(info);
         }
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => {
+        if (mounted) {
+          setFetchSettled(true);
+        }
+      });
     const unsubscribe = api.onChange((info) => {
       setDesktopInfo(info);
     });
@@ -37,5 +44,10 @@ export function useDesktopUpdateInfo(): DesktopUpdateInfo {
     };
   }, []);
 
-  return { desktopApi, desktopInfo, isDesktop: desktopApi !== null };
+  return {
+    desktopApi,
+    desktopInfo,
+    isDesktop: desktopApi !== null,
+    desktopInfoSettled: desktopApi === null || fetchSettled,
+  };
 }

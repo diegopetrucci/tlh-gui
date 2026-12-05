@@ -7,6 +7,14 @@ import { resolveDesktopReleaseChannel } from "./desktop-release-channel.mjs";
 const packageRoot = process.cwd();
 const distDir = resolve(packageRoot, "dist");
 const packageJsonPath = resolve(packageRoot, "package.json");
+const bbAppPackageJsonPath = resolve(
+  packageRoot,
+  "..",
+  "..",
+  "packages",
+  "bb-app",
+  "package.json",
+);
 const pluginSdkPackageJsonPath = resolve(
   packageRoot,
   "..",
@@ -65,6 +73,10 @@ const desktopVersion = readPackageVersion(
   await readFile(packageJsonPath, "utf8"),
   "apps/desktop/package.json",
 );
+const bbAppVersion = readPackageVersion(
+  await readFile(bbAppPackageJsonPath, "utf8"),
+  "packages/bb-app/package.json",
+);
 const pluginSdkVersion = readPackageVersion(
   await readFile(pluginSdkPackageJsonPath, "utf8"),
   "packages/plugin-sdk/package.json",
@@ -76,6 +88,7 @@ const desktopBuildDate = readBuildDate(process.env);
 const commonOptions = {
   bundle: true,
   define: {
+    "process.env.BB_DESKTOP_BB_APP_VERSION": JSON.stringify(bbAppVersion),
     "process.env.BB_DESKTOP_BUILD_DATE": JSON.stringify(desktopBuildDate),
     "process.env.BB_DESKTOP_COMMIT": JSON.stringify(desktopCommit),
     "process.env.BB_DESKTOP_PLUGIN_SDK_VERSION":

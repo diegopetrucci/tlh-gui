@@ -23,15 +23,14 @@ also rely on the operator maintaining a patched runtime; these changes do not
 add a universal startup guard. `.nvmrc` and primary CI pin 22.23.4;
 compatibility smoke pins 24.22.1 and 26.12.1.
 
-### Desktop security limitation (verified October 21, 2026)
+### Desktop security note (verified November 2026)
 
-Electron is pinned to 44.9.3. Its Node TLS patch blocks compromised eMudhra
-public keys, but its [DEPS](https://github.com/electron/electron/blob/v44.9.3/DEPS)
-still selects Node 24.22.0. The available backports do not establish coverage
-of the full Node advisory, especially CVE-2026-111497. Treat the packaged
-desktop backend as **unremediated for the full Node advisory** until Electron
-ships verified fixes and this pin is advanced. Electron 45.0.0 also lists Node
-24.22.0 and is not a verified alternative.
+Electron is pinned to 44.12.1. Its [DEPS](https://github.com/electron/electron/blob/v44.12.1/DEPS)
+selects Node v24.23.0, which covers CVE-2026-111497 (fixed in Node 24.22.1) and
+the Node 24.22.3 security release set, including the remotely reachable TLS
+crash. The Node TLS patch that blocks compromised eMudhra public keys is also
+included. Keep Electron at 44.12.1 or newer; the earlier 44.9.3 and 44.10.2 pins
+bundled Node 24.22.0 and 24.22.2 and are not acceptable.
 
 Packaged server and daemon children use Electron with `ELECTRON_RUN_AS_NODE=1`.
 Upgrading host Node, updating npm Undici, or fixing only CA trust does not patch
@@ -46,9 +45,9 @@ Dockerfile and recreate affected sandboxes; existing instances retain their old
 runtime. Custom Dockerfiles need their own runtime and CA review. The Dockerfile
 installs Debian `ca-certificates`; deployment must verify a patched package
 (at least `20250419~deb12u2` for Bookworm) and any custom trust sources.
-Rebuild and distribute desktop artifacts for the available CA fix, while keeping
-the full-advisory blocker visible. A source patch does not update running or
-already distributed applications.
+Desktop users must install the rebuilt tlh desktop app (the release that ships
+Electron 44.12.1 or newer); a source patch does not update running or already
+distributed applications.
 
 Windows has two host paths. Inside WSL2 the Linux stack runs unchanged:
 

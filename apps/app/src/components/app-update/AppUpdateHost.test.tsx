@@ -33,6 +33,36 @@ vi.mock("@/lib/sdk", () => ({
   },
 }));
 
+const identity = vi.hoisted(() => ({
+  desktopInfo: null as { bbAppVersion?: string; version: string } | null,
+  localDaemonHostId: null as string | null,
+  metadataSettled: true,
+  primaryHostId: null as string | null,
+}));
+
+vi.mock("@/hooks/useDesktopUpdateInfo", () => ({
+  useDesktopUpdateInfo: () => ({
+    desktopApi: null,
+    desktopInfo: identity.desktopInfo,
+    isDesktop: identity.desktopInfo !== null,
+    desktopInfoSettled: identity.metadataSettled,
+  }),
+}));
+
+vi.mock("@/hooks/useHostDaemon", () => ({
+  useHostDaemon: () => ({
+    localDaemonHostId: identity.localDaemonHostId,
+    localDaemonHostIdSettled: identity.metadataSettled,
+  }),
+}));
+
+vi.mock("@/hooks/queries/system-queries", () => ({
+  useSystemConfig: () => ({
+    data: { primaryHostId: identity.primaryHostId },
+    isPending: !identity.metadataSettled,
+  }),
+}));
+
 vi.mock("@/lib/ws", () => ({
   wsManager: {
     subscribe: vi.fn(),
@@ -91,6 +121,10 @@ afterEach(() => {
   act(() => closeAppUpdateResultDetails());
   cleanup();
   vi.clearAllMocks();
+  identity.desktopInfo = null;
+  identity.localDaemonHostId = null;
+  identity.metadataSettled = true;
+  identity.primaryHostId = null;
 });
 
 describe("AppUpdateHost", () => {
@@ -113,6 +147,87 @@ describe("AppUpdateHost", () => {
       });
     });
     expect(appToast.success).toHaveBeenCalledOnce();
+  });
+
+  it("announces a desktop update with the local shell's paired label", async () => {
+    identity.desktopInfo = { bbAppVersion: "0.50.1", version: "0.2.0" };
+    identity.localDaemonHostId = "host_local";
+    identity.primaryHostId = "host_local";
+    vi.mocked(sdk.system.appUpdate).mockResolvedValue(
+      status({
+        desktopUpdateSupported: true,
+        lastResult: result({ to: { commit: null, version: "0.2.0" } }),
+        support: { kind: "unsupported", reason: "desktop" },
+      }),
+    );
+    vi.mocked(sdk.system.acknowledgeAppUpdate).mockResolvedValue(status());
+
+    renderHost();
+
+    await waitFor(() => {
+      expect(appToast.success).toHaveBeenCalledWith(
+        "Updated to tlh 0.2.0 (based on bb 0.50.1)",
+      );
+    });
+  });
+
+  it("waits for desktop and host metadata before announcing and acknowledging once", async () => {
+    identity.metadataSettled = false;
+    vi.mocked(sdk.system.appUpdate).mockResolvedValue(
+      status({
+        desktopUpdateSupported: true,
+        lastResult: result({ to: { commit: null, version: "0.2.0" } }),
+        support: { kind: "unsupported", reason: "desktop" },
+      }),
+    );
+    vi.mocked(sdk.system.acknowledgeAppUpdate).mockResolvedValue(status());
+
+    const harness = createQueryClientTestHarness();
+    const view = render(<AppUpdateHost />, { wrapper: harness.wrapper });
+    await waitFor(() => {
+      expect(sdk.system.appUpdate).toHaveBeenCalled();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(appToast.success).not.toHaveBeenCalled();
+    expect(sdk.system.acknowledgeAppUpdate).not.toHaveBeenCalled();
+
+    identity.desktopInfo = { bbAppVersion: "0.50.1", version: "0.2.0" };
+    identity.localDaemonHostId = "host_local";
+    identity.primaryHostId = "host_local";
+    identity.metadataSettled = true;
+    view.rerender(<AppUpdateHost />);
+
+    await waitFor(() => {
+      expect(appToast.success).toHaveBeenCalledWith(
+        "Updated to tlh 0.2.0 (based on bb 0.50.1)",
+      );
+    });
+    await waitFor(() => {
+      expect(sdk.system.acknowledgeAppUpdate).toHaveBeenCalledOnce();
+    });
+    expect(appToast.success).toHaveBeenCalledOnce();
+  });
+
+  it("announces a desktop update on a remote host without borrowing the local bb base", async () => {
+    identity.desktopInfo = { bbAppVersion: "0.50.1", version: "0.2.0" };
+    identity.localDaemonHostId = "host_local";
+    identity.primaryHostId = "host_remote";
+    vi.mocked(sdk.system.appUpdate).mockResolvedValue(
+      status({
+        desktopUpdateSupported: true,
+        lastResult: result({ to: { commit: null, version: "0.2.0" } }),
+        support: { kind: "unsupported", reason: "desktop" },
+      }),
+    );
+    vi.mocked(sdk.system.acknowledgeAppUpdate).mockResolvedValue(status());
+
+    renderHost();
+
+    await waitFor(() => {
+      expect(appToast.success).toHaveBeenCalledWith("Updated to tlh 0.2.0");
+    });
   });
 
   it("keeps a failure visible until dismissed from its details", async () => {

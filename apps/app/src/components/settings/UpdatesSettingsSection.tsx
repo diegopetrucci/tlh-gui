@@ -6,7 +6,10 @@ import {
   type ReactNode,
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import type { BbDesktopInfo } from "@bb/desktop-contract";
+import {
+  formatBbDesktopVersionLabel,
+  type BbDesktopInfo,
+} from "@bb/desktop-contract";
 import type { ProviderInfo } from "@bb/domain";
 import type {
   SystemAppUpdateResult,
@@ -80,6 +83,10 @@ import {
 import { useAppUpdateStatus } from "@/hooks/queries/app-update-queries";
 import { useRetryHostUpdate } from "@/hooks/mutations/host-mutations";
 import { useStartPluginUpdates } from "@/hooks/useStartPluginUpdates";
+import {
+  isDesktopAppUpdate,
+  localShellOwnsDesktopServer,
+} from "@/components/app-update/local-desktop-shell";
 import { useStartAppUpdate } from "@/components/app-update/useStartAppUpdate";
 import {
   useUpdateInventory,
@@ -460,6 +467,7 @@ interface BbAppUpdateRowsProps {
   applyPending?: boolean;
   cancelScheduledPending?: boolean;
   desktopInfo: BbDesktopInfo | null;
+  hostingDesktopInfo?: BbDesktopInfo | null;
   isDesktop: boolean;
   onApplyAppUpdate?: (() => void) | null;
   onCancelScheduledAppUpdate?: (() => void) | null;
@@ -510,6 +518,7 @@ export function BbAppUpdateRows({
   applyPending = false,
   cancelScheduledPending = false,
   desktopInfo,
+  hostingDesktopInfo = null,
   isDesktop,
   onApplyAppUpdate = null,
   onCancelScheduledAppUpdate = null,
@@ -585,7 +594,7 @@ export function BbAppUpdateRows({
     const name = (
       <RowName
         name={rowName}
-        current={desktopInfo.version}
+        current={formatBbDesktopVersionLabel(desktopInfo)}
         latest={latest}
         trailing={notesLink}
       />
@@ -671,6 +680,12 @@ export function BbAppUpdateRows({
       <InAppUpdateRow
         name={rowName}
         installKind={systemVersion?.installKind ?? null}
+        currentLabel={
+          appUpdate.desktopUpdateSupported === true &&
+          hostingDesktopInfo !== null
+            ? formatBbDesktopVersionLabel(hostingDesktopInfo)
+            : null
+        }
         status={appUpdate}
         applyPending={applyPending}
         cancelScheduledPending={cancelScheduledPending}
@@ -815,6 +830,7 @@ function InAppUpdateRow({
   name: rowName,
   status,
   installKind,
+  currentLabel,
   applyPending,
   cancelScheduledPending,
   settledStatus,
@@ -828,6 +844,7 @@ function InAppUpdateRow({
   name: string;
   status: SystemAppUpdateStatus;
   installKind: SystemVersionResponse["installKind"];
+  currentLabel: string | null;
   applyPending: boolean;
   cancelScheduledPending: boolean;
   settledStatus: ReactNode;
@@ -849,7 +866,7 @@ function InAppUpdateRow({
           </span>
         ) : undefined
       }
-      current={formatAppUpdateRevision(status.current)}
+      current={currentLabel ?? formatAppUpdateRevision(status.current)}
       latest={available === null ? null : formatAppUpdateTarget(available)}
       trailing={trailing}
     />
@@ -2168,12 +2185,11 @@ export function UpdatesSettingsSection() {
   );
   const serverRunsSeparately =
     isDesktop &&
-    !(
-      appUpdate !== undefined &&
-      isDesktopOwnedServer(appUpdate) &&
-      localDaemonHostId !== null &&
-      localDaemonHostId === serverPrimaryHostId
-    );
+    !localShellOwnsDesktopServer({
+      appUpdate,
+      localDaemonHostId,
+      serverPrimaryHostId,
+    });
   const hasUpdateWork =
     appUpdateVisible || hasProviderUpdates || hasStalledMachine;
   const fleetIsHealthy = relevantFleetMachines.length === 0;
@@ -2209,18 +2225,17 @@ export function UpdatesSettingsSection() {
     systemVersion: inventory.systemVersion,
   });
   const serverSourceUpdate = resolveSourceUpdateNotes(appUpdate);
+  const systemVersionIsDesktop =
+    inventory.systemVersion?.installKind === "desktop";
   const releaseNotesVersions: Record<ReleaseNotesRow, string | null> = {
     server:
-      inventory.systemVersion?.installKind === "source" &&
-      serverSourceUpdate === null
+      (inventory.systemVersion?.installKind === "source" &&
+        serverSourceUpdate === null) ||
+      isDesktopAppUpdate(appUpdate) ||
+      systemVersionIsDesktop
         ? null
         : releaseNotesVersion,
-    desktop: resolveReleaseNotesVersion({
-      isDesktop: true,
-      desktopInfo,
-      appUpdate: undefined,
-      systemVersion: undefined,
-    }),
+    desktop: null,
   };
   function releaseNotesToggle(row: ReleaseNotesRow): ReleaseNotesToggle | null {
     const version = releaseNotesVersions[row];
@@ -2260,6 +2275,7 @@ export function UpdatesSettingsSection() {
       applyPending={appUpdateStart.pending}
       cancelScheduledPending={cancelScheduledAppUpdate.isPending}
       desktopInfo={useServerUpdate ? null : desktopInfo}
+      hostingDesktopInfo={serverRunsSeparately ? null : desktopInfo}
       isDesktop={!useServerUpdate && isDesktop}
       isChecking={isChecking}
       onApplyAppUpdate={appUpdateStart.start}

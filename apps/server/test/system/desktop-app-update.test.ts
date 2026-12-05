@@ -73,7 +73,7 @@ async function fixture() {
     running,
     create,
     sendHoldEvents,
-    service: create("1.0.0"),
+    service: create("0.50.1"),
   };
 }
 
@@ -106,6 +106,9 @@ describe("desktop-hosted server updates", () => {
     expect(
       (await service.getStatus({ forceRefresh: false })).activity.phase,
     ).toBe("preparing");
+    expect(
+      (await service.getStatus({ forceRefresh: false })).activity,
+    ).toMatchObject({ step: "Downloading tlh 1.1.0" });
     await expect(
       service.apply({ runningThreads: { kind: "interrupt" } }),
     ).rejects.toMatchObject({ body: { code: "app_update_in_progress" } });
@@ -125,7 +128,8 @@ describe("desktop-hosted server updates", () => {
     expect(sendHoldEvents).toEqual(["hold"]);
     service.dispose();
 
-    const restarted = create("1.1.0");
+    channel.push({ version: "1.1.0" });
+    const restarted = create("0.50.1");
     const result = (await restarted.getStatus({ forceRefresh: false }))
       .lastResult;
     expect(result).toMatchObject({
