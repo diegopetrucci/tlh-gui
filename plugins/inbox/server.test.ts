@@ -811,6 +811,89 @@ describe("removal", () => {
       summariesDegraded: false,
     });
   });
+
+  describe("marking the source thread unread", () => {
+    async function unreadCount(s: Awaited<ReturnType<typeof withItem>>) {
+      return (
+        (await s.fake.harness.callRpc("unreadCount", null)) as {
+          count: number;
+        }
+      ).count;
+    }
+
+    async function readItem() {
+      const s = await withItem();
+      await s.fake.harness.emitThreadEvent("experimental_thread.read", {
+        thread: s.seed({ lastReadAt: T0 }),
+      });
+      expect(await s.list()).toMatchObject([{ read: true }]);
+      expect(await unreadCount(s)).toBe(0);
+      return s;
+    }
+
+    it("makes a read item unread again and publishes", async () => {
+      const s = await readItem();
+      const before = s.fake.harness.realtimeSignals.length;
+      await s.fake.harness.emitThreadEvent("experimental_thread.unread", {
+        thread: s.seed({ lastReadAt: T0 - 1 }),
+      });
+      expect(await s.list()).toMatchObject([{ read: false }]);
+      expect(await unreadCount(s)).toBe(1);
+      expect(s.fake.harness.realtimeSignals.length).toBe(before + 1);
+      expect(s.fake.harness.realtimeSignals.at(-1)?.payload).toMatchObject({
+        unreadCount: 1,
+      });
+    });
+
+    it("does not create an item for a thread without one", async () => {
+      const s = await setup();
+      await s.fake.harness.emitThreadEvent("experimental_thread.unread", {
+        thread: s.seed({ lastReadAt: T0 - 1 }),
+      });
+      await s.elapse(GRACE_MS + 1);
+      expect(await s.list()).toEqual([]);
+    });
+
+    it("does not recreate a dismissed item", async () => {
+      const s = await withItem();
+      await s.fake.harness.callRpc("dismiss", { threadId: "t1" });
+      await s.fake.harness.emitThreadEvent("experimental_thread.unread", {
+        thread: s.seed({ lastReadAt: T0 - 1 }),
+      });
+      await s.elapse(GRACE_MS + 1);
+      expect(await s.list()).toEqual([]);
+    });
+
+    it("leaves an already unread item unchanged without publishing", async () => {
+      const s = await withItem();
+      const before = s.fake.harness.realtimeSignals.length;
+      await s.fake.harness.emitThreadEvent("experimental_thread.unread", {
+        thread: s.seed({ lastReadAt: T0 - 1 }),
+      });
+      expect(await s.list()).toMatchObject([{ read: false }]);
+      expect(s.fake.harness.realtimeSignals.length).toBe(before);
+    });
+
+    it("promotes a pending question marked unread as unread", async () => {
+      const s = await setup();
+      const interaction = question("t1");
+      s.interactions.set("t1", [interaction]);
+      await s.fake.harness.emitThreadEvent("interaction.pending", {
+        thread: s.seed({ status: "active", lastReadAt: T0 - 1 }),
+        interaction,
+      });
+      await s.fake.harness.emitThreadEvent("experimental_thread.read", {
+        thread: s.seed({ status: "active", lastReadAt: T0 + 1 }),
+      });
+      await s.fake.harness.emitThreadEvent("experimental_thread.unread", {
+        thread: s.seed({ status: "active", lastReadAt: T0 - 1 }),
+      });
+      await s.elapse(GRACE_MS + 1);
+      expect(await s.list()).toMatchObject([
+        { kind: "needs-input", read: false },
+      ]);
+    });
+  });
 });
 
 describe("summary prompt fence", () => {
@@ -1214,6 +1297,48 @@ describe("restart", () => {
     expect(result.items).toHaveLength(3);
   });
 
+  it("marks a read item unread when the thread was marked unread while the plugin was stopped", async () => {
+    const s = await setup();
+    s.turnRequests.set("t1", [turnRequest(3, { initiator: "user" })]);
+    await s.idle(s.seed());
+    await s.elapse(GRACE_MS + 1);
+    await s.fake.harness.emitThreadEvent("experimental_thread.read", {
+      thread: s.seed({ lastReadAt: T0 }),
+    });
+    expect(await s.list()).toMatchObject([{ read: true }]);
+
+    s.seed({ lastReadAt: null });
+    const restarted = await s.reload();
+    await vi.advanceTimersByTimeAsync(0);
+    const result = (await restarted.harness.callRpc("listItems", null)) as {
+      items: InboxItem[];
+    };
+    expect(result.items).toMatchObject([{ threadId: "t1", read: false }]);
+  });
+
+  it("does not revert a read event handled during the reply lookup on restart", async () => {
+    const s = await setup();
+    s.turnRequests.set("t1", [turnRequest(3, { initiator: "user" })]);
+    await s.idle(s.seed());
+    await s.elapse(GRACE_MS + 1);
+    expect(await s.list()).toMatchObject([{ read: false }]);
+
+    const paused = s.hold("events.list");
+    const restarted = await s.reload();
+    await vi.advanceTimersByTimeAsync(0);
+    await paused.reached;
+    await restarted.harness.emitThreadEvent("experimental_thread.read", {
+      thread: s.seed({ lastReadAt: T0 + 1 }),
+    });
+    paused.release();
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(0);
+    const result = (await restarted.harness.callRpc("listItems", null)) as {
+      items: InboxItem[];
+    };
+    expect(result.items).toMatchObject([{ threadId: "t1", read: true }]);
+  });
+
   it("does not resurrect dismissed items across a restart", async () => {
     const unread = makeThreadResponse({
       id: "unread",
@@ -1344,6 +1469,30 @@ describe("guarded writes under paused SDK calls", () => {
     expect(await s.fake.harness.callRpc("unreadCount", null)).toMatchObject({
       count: 0,
     });
+  });
+
+  it("commits a question as unread when the thread is marked unread during the interaction lookup", async () => {
+    const s = await setup();
+    const asked = question("t1", "q-1");
+    s.interactions.set("t1", [asked]);
+    await s.fake.harness.emitThreadEvent("interaction.pending", {
+      thread: s.seed({ status: "active", lastReadAt: T0 + 1 }),
+      interaction: asked,
+    });
+    const paused = s.hold("interactions.list");
+    await s.elapse(GRACE_MS + 1);
+    await paused.reached;
+    await s.fake.harness.emitThreadEvent("experimental_thread.read", {
+      thread: s.seed({ status: "active", lastReadAt: T0 + 1 }),
+    });
+    await s.fake.harness.emitThreadEvent("experimental_thread.unread", {
+      thread: s.seed({ status: "active", lastReadAt: null }),
+    });
+    paused.release();
+    await settle();
+    expect(await s.list()).toMatchObject([
+      { kind: "needs-input", read: false },
+    ]);
   });
 
   it("does not commit an idle intake that was read while the thread lookup was paused", async () => {

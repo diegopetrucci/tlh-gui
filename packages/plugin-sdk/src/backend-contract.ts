@@ -302,6 +302,7 @@ export interface PluginThreadEventPayloads {
    * it. Experimental: see docs/api_to_audit.md.
    */
   "experimental_thread.read": { thread: ThreadResponse };
+  "experimental_thread.unread": { thread: ThreadResponse };
   /** Real accepted terminal input; excludes output, keepalives and input contents. */
   "experimental_terminal.input": { terminal: TerminalSession };
   /**

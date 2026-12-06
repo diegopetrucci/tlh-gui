@@ -4057,7 +4057,7 @@ should replace it, and a second consumer.
 `experimental_thread.read` delivers `{ thread }` after a thread's read state
 changes and it is now read (`lastReadAt >= latestAttentionAt`): a client
 opened it or marked it read, or the user sent it a turn. Marking a thread
-unread does not fire it. Core's own read path is the trigger: every
+unread fires `experimental_thread.unread` instead. Core's own read path is the trigger: every
 `lastReadAt` write raises the `read-state-changed` thread change, and the hub
 emits the event from there, so the payload is the same read state the
 sidebar's unread dot uses. Push-notifications uses it to remove the thread's delivered
@@ -4067,6 +4067,21 @@ Docs: `backend-sdk.md`, `backend-events.md`.
 
 Stabilization requires deciding whether a general `thread.updated` event
 should replace it, and a second consumer.
+
+## Thread unread notifications
+
+`experimental_thread.unread` delivers `{ thread }` after a thread's read state
+changes and it is now unread (`(lastReadAt ?? 0) < latestAttentionAt`), for
+example when a client marks it unread. It is the sibling of
+`experimental_thread.read`: per `read-state-changed` thread change, core emits
+exactly one of the two, decided from database state at emit time, through the
+same hub path. First consumer: `bb--inbox`, which marks the thread's item
+unread again.
+
+Docs: `backend-sdk.md`, `backend-events.md`.
+
+Stabilization requires deciding whether a general `thread.updated` or
+`readStateChanged` event replaces `read` and `unread`, and a second consumer.
 
 ## Host deletion notifications
 

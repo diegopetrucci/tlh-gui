@@ -710,6 +710,54 @@ describe("plugin thread lifecycle events", () => {
     }
   });
 
+  it("delivers exactly one unread event and no read event when a read thread is marked unread", async () => {
+    const recorded: Array<{ kind: string; threadId: string; read: boolean }> =
+      [];
+    globals.__unreadEvents = recorded;
+    const { harness, cleanup } = await setUpPluginHarness(`
+      export default function plugin(bb: any) {
+        for (const kind of ["read", "unread"]) {
+          bb.events.on("experimental_thread." + kind, ({ thread }: any) => {
+            (globalThis as any).__unreadEvents.push({
+              kind,
+              threadId: thread.id,
+              read: (thread.lastReadAt ?? 0) >= thread.latestAttentionAt,
+            });
+          });
+        }
+      }
+    `);
+    try {
+      const { thread } = seedThreadFixture(harness, {
+        thread: { status: "idle" },
+      });
+      const post = (action: "read" | "unread") =>
+        harness.app.request(`/api/v1/threads/${thread.id}/${action}`, {
+          method: "POST",
+        });
+
+      expect((await post("read")).status).toBe(200);
+      await vi.waitFor(() => expect(recorded).toHaveLength(1));
+      recorded.length = 0;
+      expect((await post("unread")).status).toBe(200);
+      await vi.waitFor(() => expect(recorded).toHaveLength(1));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(recorded).toEqual([
+        { kind: "unread", threadId: thread.id, read: false },
+      ]);
+      recorded.length = 0;
+      expect((await post("read")).status).toBe(200);
+      await vi.waitFor(() => expect(recorded).toHaveLength(1));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(recorded).toEqual([
+        { kind: "read", threadId: thread.id, read: true },
+      ]);
+    } finally {
+      delete globals.__unreadEvents;
+      await cleanup();
+    }
+  });
+
   it("delivers one delete event per thread when deleting a project", async () => {
     const recorded: string[] = [];
     globals.__projectDeletedEvents = recorded;

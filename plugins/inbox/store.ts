@@ -155,6 +155,7 @@ export interface InboxStore {
   removeAllItems(handledAt: number): StoredItem[];
   dropThread(threadId: string): { removedItem: boolean };
   markRead(threadId: string, readAt: number): boolean;
+  markUnread(threadId: string, lastReadAt: number): boolean;
   advanceChecked(threadId: string, revision: string, seq: number): void;
   nextSummaryDue(now: number): StoredItem | null;
   earliestSummaryRetry(): number | null;
@@ -171,6 +172,7 @@ export interface InboxStore {
   earliestPendingDue(): number | null;
   retryPending(threadId: string, revision: string, dueAt: number): boolean;
   markPendingRead(threadId: string, readAt: number): boolean;
+  markPendingUnread(threadId: string, lastReadAt: number): boolean;
   dropPending(threadId: string, revision: string): boolean;
   isKnownRevision(threadId: string, revision: string): boolean;
   handledRows(): HandledRow[];
@@ -329,6 +331,15 @@ export function createInboxStore(bb: BbPluginApi): InboxStore {
           .run(threadId, readAt).changes > 0
       );
     },
+    markUnread(threadId, lastReadAt) {
+      return (
+        db
+          .prepare(
+            "UPDATE items SET is_read=0 WHERE thread_id=? AND is_read=1 AND attention_at>?",
+          )
+          .run(threadId, lastReadAt).changes > 0
+      );
+    },
     advanceChecked(threadId, revision, seq) {
       db.prepare(
         "UPDATE items SET checked_seq=? WHERE thread_id=? AND revision=? AND checked_seq<?",
@@ -441,6 +452,15 @@ export function createInboxStore(bb: BbPluginApi): InboxStore {
             "UPDATE pending SET read_at=max(read_at, ?) WHERE thread_id=?",
           )
           .run(readAt, threadId).changes > 0
+      );
+    },
+    markPendingUnread(threadId, lastReadAt) {
+      return (
+        db
+          .prepare(
+            "UPDATE pending SET read_at=? WHERE thread_id=? AND read_at>?",
+          )
+          .run(lastReadAt, threadId, lastReadAt).changes > 0
       );
     },
     dropPending(threadId, revision) {
