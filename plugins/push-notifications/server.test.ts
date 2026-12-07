@@ -298,6 +298,20 @@ async function waitForCoalesce(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, COALESCE_MS * 4));
 }
 
+type TestHost = Awaited<ReturnType<typeof setup>>;
+
+async function startTurn(
+  host: TestHost,
+  thread: ThreadResponse,
+): Promise<void> {
+  const running = { ...thread, status: "active" as const };
+  host.threads.set(thread.id, running);
+  await host.harness.behavior.emitThreadEvent("thread.active", {
+    thread: running,
+  });
+  host.threads.set(thread.id, thread);
+}
+
 describe("push subscription RPC and CLI", () => {
   it("upserts by token, redacts lists, and reports stable RPC errors", async () => {
     const host = await setup();
@@ -715,6 +729,30 @@ describe("push sender", () => {
     }
   });
 
+  it("does not notify a finish it held for background agents that settle before the flush", async () => {
+    const host = await setup();
+    try {
+      await host.addSubscription();
+      const thread = host.setThread({ latestAttentionAt: 0 });
+      await startTurn(host, thread);
+
+      const held = { ...thread, activeBackgroundAgentCount: 2 };
+      host.threads.set(thread.id, held);
+      await host.harness.behavior.emitThreadEvent("thread.idle", {
+        thread: held,
+        lastAssistantText: "Launched agents",
+      });
+
+      host.threads.set(thread.id, thread);
+      await waitForCoalesce();
+
+      expect(host.expo.requests).toEqual([]);
+      expect(host.clientSignals()).toEqual([]);
+    } finally {
+      await host.cleanup();
+    }
+  });
+
   it("still notifies errors and pending interactions while background agents run", async () => {
     const host = await setup();
     try {
@@ -961,11 +999,384 @@ describe("push sender", () => {
   });
 });
 
+describe("stopped turns", () => {
+  it("stays quiet for a stop on a thread you already read", async () => {
+    const host = await setup();
+    try {
+      await host.addSubscription();
+      const thread = host.setThread({
+        lastReadAt: 100,
+        latestAttentionAt: 100,
+      });
+
+      await startTurn(host, thread);
+      await host.harness.behavior.emitThreadEvent("thread.idle", {
+        thread,
+        lastAssistantText: "Stopped before finishing",
+      });
+      await waitForCoalesce();
+
+      expect(host.expo.requests).toEqual([]);
+      expect(host.clientSignals()).toEqual([]);
+    } finally {
+      await host.cleanup();
+    }
+  });
+
+  it("does not notify a stop on a thread still unread from an earlier finish", async () => {
+    const host = await setup();
+    try {
+      await host.addSubscription();
+      const thread = host.setThread({ latestAttentionAt: 0 });
+
+      await startTurn(host, thread);
+      const finished = { ...thread, latestAttentionAt: 100 };
+      host.threads.set(thread.id, finished);
+      await host.harness.behavior.emitThreadEvent("thread.idle", {
+        thread: finished,
+        lastAssistantText: "Finished the migration",
+      });
+      await vi.waitFor(() => expect(host.expo.requests).toHaveLength(1));
+
+      await startTurn(host, finished);
+      await host.harness.behavior.emitThreadEvent("thread.idle", {
+        thread: finished,
+        lastAssistantText: "Stopped before finishing",
+      });
+      await waitForCoalesce();
+
+      expect(host.expo.requests).toHaveLength(1);
+      expect(host.clientSignals()).toHaveLength(1);
+      expect(alertMessage(host.expo.requests[0]?.[0]).body).toBe(
+        "Finished the migration",
+      );
+    } finally {
+      await host.cleanup();
+    }
+  });
+
+  it("notifies a normal finish, which raises the attention during the turn", async () => {
+    const host = await setup();
+    try {
+      await host.addSubscription();
+      const thread = host.setThread({ latestAttentionAt: 0 });
+
+      await startTurn(host, thread);
+      const finished = { ...thread, latestAttentionAt: 100 };
+      host.threads.set(thread.id, finished);
+      await host.harness.behavior.emitThreadEvent("thread.idle", {
+        thread: finished,
+        lastAssistantText: "Done: the timer race is fixed",
+      });
+
+      await vi.waitFor(() => expect(host.expo.requests).toHaveLength(1));
+      expect(alertMessage(host.expo.requests[0]?.[0]).body).toBe(
+        "Done: the timer race is fixed",
+      );
+    } finally {
+      await host.cleanup();
+    }
+  });
+
+  it("drops a finished turn whose follow-up turn started before the flush", async () => {
+    const host = await setup();
+    try {
+      await host.addSubscription();
+      const thread = host.setThread({ latestAttentionAt: 0 });
+
+      await startTurn(host, thread);
+      const finished = { ...thread, latestAttentionAt: 100 };
+      host.threads.set(thread.id, finished);
+      await host.harness.behavior.emitThreadEvent("thread.idle", {
+        thread: finished,
+        lastAssistantText: "First turn",
+      });
+
+      await startTurn(host, finished);
+      host.threads.set(finished.id, { ...finished, status: "active" });
+      await waitForCoalesce();
+      expect(host.expo.requests).toEqual([]);
+      expect(host.clientSignals()).toEqual([]);
+
+      host.threads.set(finished.id, finished);
+      await host.harness.behavior.emitThreadEvent("thread.idle", {
+        thread: finished,
+        lastAssistantText: "Stopped before finishing",
+      });
+      await waitForCoalesce();
+      expect(host.expo.requests).toEqual([]);
+    } finally {
+      await host.cleanup();
+    }
+  });
+
+  it("notifies only the error when a retried turn is stopped", async () => {
+    const host = await setup();
+    try {
+      await host.addSubscription();
+      const thread = host.setThread({ latestAttentionAt: 0 });
+      const failed = {
+        ...thread,
+        status: "error" as const,
+        latestAttentionAt: 100,
+      };
+
+      host.threads.set(thread.id, failed);
+      await host.harness.behavior.emitThreadEvent("thread.failed", {
+        thread: failed,
+        error: "Provider crashed",
+      });
+      await vi.waitFor(() => expect(host.expo.requests).toHaveLength(1));
+
+      await startTurn(host, failed);
+      const stopped = { ...failed, status: "idle" as const };
+      host.threads.set(thread.id, stopped);
+      await host.harness.behavior.emitThreadEvent("thread.idle", {
+        thread: stopped,
+        lastAssistantText: "Stopped before finishing",
+      });
+      await waitForCoalesce();
+
+      expect(host.expo.requests).toHaveLength(1);
+      expect(host.expo.requests[0]?.[0]?.data?.kind).toBe("thread-error");
+      expect(alertMessage(host.expo.requests[0]?.[0]).body).toBe(
+        "Provider crashed",
+      );
+    } finally {
+      await host.cleanup();
+    }
+  });
+
+  it("stays quiet for a stop of a new thread's first turn", async () => {
+    const host = await setup();
+    try {
+      await host.addSubscription();
+      const thread = host.setThread({ latestAttentionAt: 0 });
+
+      await startTurn(host, thread);
+      await host.harness.behavior.emitThreadEvent("thread.idle", {
+        thread,
+        lastAssistantText: "Stopped before finishing",
+      });
+      await waitForCoalesce();
+
+      expect(host.expo.requests).toEqual([]);
+      expect(host.clientSignals()).toEqual([]);
+    } finally {
+      await host.cleanup();
+    }
+  });
+
+  it("stays quiet for a new thread stopped while it is still provisioning", async () => {
+    const host = await setup();
+    try {
+      await host.addSubscription();
+      const created = host.setThread({
+        lastReadAt: 100,
+        latestAttentionAt: 100,
+      });
+      await host.harness.behavior.emitThreadEvent("thread.created", {
+        thread: created,
+      });
+
+      const unread = { ...created, lastReadAt: null };
+      host.threads.set(created.id, unread);
+      await host.harness.behavior.emitThreadEvent("thread.idle", {
+        thread: unread,
+        lastAssistantText: "Stopped before starting",
+      });
+      await waitForCoalesce();
+
+      expect(host.expo.requests).toEqual([]);
+      expect(host.clientSignals()).toEqual([]);
+    } finally {
+      await host.cleanup();
+    }
+  });
+
+  it("stays quiet for a stop after a child thread lost its parent", async () => {
+    const host = await setup();
+    try {
+      await host.addSubscription();
+      const parent = host.setThread({ id: "thread-parent-root" });
+      const child = host.setThread({
+        parentThreadId: parent.id,
+        latestAttentionAt: 100,
+      });
+
+      const runningChild = { ...child, status: "active" as const };
+      host.threads.set(child.id, runningChild);
+      await host.harness.behavior.emitThreadEvent("thread.active", {
+        thread: runningChild,
+      });
+
+      const detached = { ...child, parentThreadId: null };
+      host.threads.set(child.id, detached);
+      await host.harness.behavior.emitThreadEvent("thread.idle", {
+        thread: detached,
+        lastAssistantText: "Stopped before finishing",
+      });
+      await waitForCoalesce();
+
+      expect(host.expo.requests).toEqual([]);
+      expect(host.clientSignals()).toEqual([]);
+    } finally {
+      await host.cleanup();
+    }
+  });
+
+  it("stays quiet when a new message is stopped before its turn starts", async () => {
+    const host = await setup();
+    try {
+      await host.addSubscription();
+      const thread = host.setThread({ latestAttentionAt: 0 });
+
+      await startTurn(host, thread);
+      const finished = { ...thread, latestAttentionAt: 100 };
+      host.threads.set(thread.id, finished);
+      await host.harness.behavior.emitThreadEvent("thread.idle", {
+        thread: finished,
+        lastAssistantText: "Finished the migration",
+      });
+      await vi.waitFor(() => expect(host.expo.requests).toHaveLength(1));
+
+      const read = { ...finished, lastReadAt: 100 };
+      host.threads.set(thread.id, read);
+      await host.harness.behavior.emitThreadEvent("thread.idle", {
+        thread: read,
+        lastAssistantText: "Stopped before starting",
+      });
+      await waitForCoalesce();
+
+      expect(host.expo.requests).toHaveLength(1);
+      expect(host.clientSignals()).toHaveLength(1);
+    } finally {
+      await host.cleanup();
+    }
+  });
+
+  it("stays quiet for a stop on a read thread it did not see start", async () => {
+    const host = await setup();
+    try {
+      await host.addSubscription();
+      const thread = host.setThread({
+        lastReadAt: 100,
+        latestAttentionAt: 100,
+      });
+
+      await host.harness.behavior.emitThreadEvent("thread.idle", {
+        thread,
+        lastAssistantText: "Stopped while the environment provisioned",
+      });
+      await waitForCoalesce();
+
+      expect(host.expo.requests).toEqual([]);
+      expect(host.clientSignals()).toEqual([]);
+    } finally {
+      await host.cleanup();
+    }
+  });
+
+  it("notifies an unread finish it did not see start, such as one from before a restart", async () => {
+    const host = await setup();
+    try {
+      await host.addSubscription();
+      const thread = host.setThread();
+
+      await host.harness.behavior.emitThreadEvent("thread.idle", {
+        thread,
+        lastAssistantText: "Finished while the sender was down",
+      });
+
+      await vi.waitFor(() => expect(host.expo.requests).toHaveLength(1));
+      expect(alertMessage(host.expo.requests[0]?.[0]).body).toBe(
+        "Finished while the sender was down",
+      );
+    } finally {
+      await host.cleanup();
+    }
+  });
+
+  it("notifies a child thread on each finish because its attention never moves", async () => {
+    const host = await setup();
+    try {
+      await host.addSubscription();
+      const parent = host.setThread({ id: "thread-parent-root" });
+      const child = host.setThread({ parentThreadId: parent.id });
+      await host.setLevel(child.id, "all");
+
+      await startTurn(host, child);
+      await host.harness.behavior.emitThreadEvent("thread.idle", {
+        thread: child,
+        lastAssistantText: "First worker turn",
+      });
+      await vi.waitFor(() => expect(host.expo.requests).toHaveLength(1));
+
+      await startTurn(host, child);
+      await host.harness.behavior.emitThreadEvent("thread.idle", {
+        thread: child,
+        lastAssistantText: "Second worker turn",
+      });
+      await vi.waitFor(() => expect(host.expo.requests).toHaveLength(2));
+      expect(alertMessage(host.expo.requests[1]?.[0]).body).toBe(
+        "Second worker turn",
+      );
+    } finally {
+      await host.cleanup();
+    }
+  });
+
+  it("still notifies pending interactions and errors on a read thread", async () => {
+    const host = await setup();
+    try {
+      await host.addSubscription();
+      const failing = host.setThread({
+        id: "thread-failing",
+        status: "error",
+        lastReadAt: 5_000,
+        latestAttentionAt: 4_000,
+      });
+      await host.harness.behavior.emitThreadEvent("thread.failed", {
+        thread: failing,
+        error: "Provider crashed",
+      });
+
+      const asking = host.setThread({
+        id: "thread-asking",
+        status: "active",
+        lastReadAt: 5_000,
+        latestAttentionAt: 4_000,
+      });
+      await host.harness.behavior.emitThreadEvent("thread.active", {
+        thread: asking,
+      });
+      const interaction = pendingQuestion(asking.id, "Ship it?");
+      host.interactions.set(asking.id, [interaction]);
+      await host.harness.behavior.emitThreadEvent("interaction.pending", {
+        thread: asking,
+        interaction,
+      });
+
+      await vi.waitFor(() => expect(host.expo.requests).toHaveLength(2));
+      expect(
+        host.expo.requests.map((request) => request[0]?.data?.kind).sort(),
+      ).toEqual(["pending-interaction", "thread-error"]);
+    } finally {
+      await host.cleanup();
+    }
+  });
+});
+
 describe("web and desktop delivery", () => {
   it("delivers without mobile subscriptions and applies channel changes immediately", async () => {
     const host = await setup();
     try {
       const thread = host.setThread();
+      const nextTurn = (latestAttentionAt: number) => {
+        const next = { ...thread, latestAttentionAt };
+        host.threads.set(thread.id, next);
+        return next;
+      };
       await host.harness.behavior.emitThreadEvent("thread.idle", {
         thread,
         lastAssistantText: "Done",
@@ -988,7 +1399,7 @@ describe("web and desktop delivery", () => {
         webEnabled: false,
       });
       await host.harness.behavior.emitThreadEvent("thread.idle", {
-        thread,
+        thread: nextTurn(200),
         lastAssistantText: "Desktop only",
       });
       await waitForCoalesce();
@@ -998,7 +1409,7 @@ describe("web and desktop delivery", () => {
       expect(host.expo.requests).toHaveLength(0);
       await host.harness.behavior.setSettings({ desktopEnabled: false });
       await host.harness.behavior.emitThreadEvent("thread.idle", {
-        thread,
+        thread: nextTurn(300),
         lastAssistantText: "Disabled",
       });
       await waitForCoalesce();

@@ -565,11 +565,20 @@ export function createPushNotificationsPlugin(
     bb.events.on("interaction.pending", (payload) => {
       sender.onInteractionPending(payload);
     });
+    bb.events.on("thread.created", (payload) => {
+      sender.onThreadCreated(payload);
+    });
+    bb.events.on("thread.active", (payload) => {
+      sender.onThreadActive(payload);
+    });
     bb.events.on("thread.idle", (payload) => {
       sender.onThreadIdle(payload);
     });
     bb.events.on("thread.failed", (payload) => {
       sender.onThreadFailed(payload);
+    });
+    bb.events.on("thread.deleted", (payload) => {
+      sender.onThreadDeleted(payload);
     });
     bb.events.on("experimental_thread.read", (payload) => {
       sender.onThreadRead(payload);
