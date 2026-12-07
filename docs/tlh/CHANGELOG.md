@@ -18,6 +18,7 @@
 
 ### Sidebar
 
+- Sidebar rows now show the GitHub PR Status badge by default: the current branch's pull request `#number` in its state color, purple once merged, on a second line under the thread title, and only while there is something to show. Organize > Rows > Metadata still turns the line off, an install that already set it keeps its choice, and so does `bb thread-list prefs set showRowMetadata false` from the CLI.
 - An empty project or machine group in the sidebar now shows only its header, without the Expand/Collapse chevron or the No threads row, so a project whose last thread was archived no longer stays expanded over an empty message. A group counts as empty once its threads have loaded and it has nothing to show: a project whose threads are still loading keeps its skeleton, one whose thread list failed to load keeps its Threads unavailable message, and both keep the chevron. The collapse or expand state you saved is untouched and applies again as soon as the group has threads.
 
 ## 0.1.0

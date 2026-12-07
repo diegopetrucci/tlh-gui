@@ -98,7 +98,7 @@ export const preferenceDefinitions = {
   ),
   showRowMetadata: definePreference(
     z.boolean(),
-    false,
+    true,
     "Show plugin metadata, such as pull request status, on each thread row.",
     null,
   ),

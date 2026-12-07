@@ -1381,6 +1381,7 @@ describe("ThreadRow", () => {
   });
 
   it("draws other plugins' metadata only while Metadata is on", () => {
+    getDefaultStore().set(sidebarShowRowMetadataAtom, false);
     const slot = renderThreadRow();
     expect(
       slot.container.querySelector("[data-thread-row-metadata]"),

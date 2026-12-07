@@ -101,6 +101,23 @@ describe("preferences sync", () => {
     ).toBe("machine");
   });
 
+  it("shows row metadata on an install that never set the preference", async () => {
+    const store = getDefaultStore();
+    const metadataAtom = createSyncedPreferenceAtom("showRowMetadata");
+    expect(store.get(metadataAtom)).toBe(true);
+
+    await hydratePreferences(fakeRpc());
+    expect(store.get(metadataAtom)).toBe(true);
+  });
+
+  it("keeps row metadata off for an install that turned it off", async () => {
+    const store = getDefaultStore();
+    await hydratePreferences(fakeRpc({ showRowMetadata: false }));
+    expect(store.get(createSyncedPreferenceAtom("showRowMetadata"))).toBe(
+      false,
+    );
+  });
+
   it("paints from the mirror before the server answers and ignores junk in it", () => {
     mirror.setItem(
       MIRROR_KEY,

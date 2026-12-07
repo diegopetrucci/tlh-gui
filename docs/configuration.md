@@ -1488,7 +1488,7 @@ row's Customize actions, or `bb thread-list prefs get|set|reset <key>`
 | `threadLifecycles`    | `["active"]`                           | `["active"]`, `["archived"]`, or both; empty and duplicate values are rejected                                                              |
 | `rowActions`          | `["bb--core/pin", "bb--core/archive"]` | Up to three thread action keys in display order; see below                                                                                  |
 | `showProviderIcons`   | `false`                                | Shows the provider icon before each thread title                                                                                            |
-| `showRowMetadata`     | `false`                                | Shows plugins' metadata on a line under each thread title                                                                                   |
+| `showRowMetadata`     | `true`                                 | Shows plugins' metadata on a line under each thread title                                                                                   |
 | `showEmptyProjects`   | `true`                                 | `false` hides project groups with no visible threads when organized by project                                                              |
 | `collapsed*`          | `[]`                                   | Collapsed sections, projects, threads, environments, custom sections, and machines                                                          |
 
