@@ -1,0 +1,23 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "build:whisper-cli": {
+      "env": ["BB_BUILD_TOOLCHAIN", "TLH_DICTATION_SKIP_HELPER"],
+      "inputs": [
+        "package.json",
+        "scripts/build-whisper-cli.mjs",
+        "scripts/native-stamp.mjs",
+        "scripts/whisper-cpp-source.mjs"
+      ],
+      "outputs": ["native/**"]
+    },
+    "prepare:bundled": {
+      "dependsOn": ["$TURBO_EXTENDS$", "build:whisper-cli"],
+      "inputs": ["$TURBO_EXTENDS$", "!native/**"]
+    },
+    "test": {
+      "dependsOn": ["$TURBO_EXTENDS$", "prepare:bundled"]
+    }
+  }
+}

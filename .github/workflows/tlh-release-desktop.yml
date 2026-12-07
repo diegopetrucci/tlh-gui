@@ -140,6 +140,19 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: pnpm exec turbo run desktop:build --filter=@bb/desktop --force --output-logs=new-only
 
+      - name: Verify the packaged dictation helper
+        run: |
+          set -euo pipefail
+
+          cd apps/desktop/release
+          app="$(ls -d mac-arm64/*.app)"
+          helper="$(find "$app/Contents/Resources" -path '*/builtin-plugins/dictation/dist/bin/whisper-cli' -type f -print -quit)"
+          if [[ -z "$helper" || ! -x "$helper" ]]; then
+            echo "::error::The packaged app has no executable dictation helper under ${app}/Contents/Resources."
+            exit 1
+          fi
+          echo "Packaged dictation helper: $helper"
+
       - name: Smoke test packaged desktop app
         run: pnpm exec turbo run smoke:packaged --filter=@bb/desktop --force --output-logs=new-only
 

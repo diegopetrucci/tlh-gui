@@ -1,11 +1,37 @@
 // @vitest-environment jsdom
 
 import { act, cleanup, renderHook } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { SystemAiServicesResponse } from "@bb/server-contract";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { appToast } from "@/components/ui/app-toast";
+import { invalidateAiServices } from "@/hooks/cache-owners/system-config-cache-owner";
+import { HttpError } from "@/lib/api";
 import { useAudioInputDevicePreferenceValue } from "@/lib/audio-input-device-preference";
+import { requestDictationStatus } from "@/lib/dictation-rpc";
 import { saveFile } from "@/lib/save-file";
+import {
+  noteVoiceSetupStartAnchor,
+  takeVoiceSetupStartAnchor,
+} from "@/lib/voice-setup-anchor";
+import { openVoiceSetupPrompt } from "@/lib/voice-setup-store";
 import { useVoiceInput } from "./useVoiceInput";
+
+const { aiServicesQueryFn } = vi.hoisted(() => ({
+  aiServicesQueryFn: vi.fn(),
+}));
+
+vi.mock("@/hooks/queries/system-queries", () => ({
+  systemAiServicesQueryOptions: () => ({
+    queryKey: ["systemAiServices"],
+    queryFn: aiServicesQueryFn,
+  }),
+}));
+vi.mock("@/lib/voice-setup-store", () => ({ openVoiceSetupPrompt: vi.fn() }));
+vi.mock("@/lib/dictation-rpc", () => ({ requestDictationStatus: vi.fn() }));
+vi.mock("@/hooks/cache-owners/system-config-cache-owner", () => ({
+  invalidateAiServices: vi.fn(),
+}));
 
 vi.mock("@/components/ui/app-toast", () => ({ appToast: { error: vi.fn() } }));
 vi.mock("@/lib/save-file", () => ({ saveFile: vi.fn() }));
@@ -54,6 +80,11 @@ class DeferredRecorder extends Recorder {
 
 beforeEach(() => {
   vi.mocked(useAudioInputDevicePreferenceValue).mockReturnValue(null);
+  vi.mocked(requestDictationStatus).mockResolvedValue({
+    state: "not-downloaded",
+    message: "Download the dictation models",
+    totalBytes: 574_926_293,
+  });
   vi.useFakeTimers();
   vi.stubGlobal("MediaRecorder", Recorder);
   vi.stubGlobal("navigator", {
@@ -66,12 +97,24 @@ beforeEach(() => {
   });
 });
 
+const startAnchors: HTMLElement[] = [];
+
+function trackableMic(): HTMLButtonElement {
+  const mic = document.createElement("button");
+  mic.setAttribute("aria-label", "Start voice input");
+  document.body.append(mic);
+  startAnchors.push(mic);
+  return mic;
+}
+
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.clearAllMocks();
+  noteVoiceSetupStartAnchor(null);
+  for (const anchor of startAnchors.splice(0)) anchor.remove();
 });
 
 it.each([
@@ -114,6 +157,38 @@ it.each([
   });
   act(() => remounted.result.current.discard(failed));
   expect(remounted.result.current.failedRecordings).toEqual([]);
+});
+
+it("keeps the not-ready plugin with the failed recording", async () => {
+  const transcribe = vi.fn().mockRejectedValue(
+    new HttpError({
+      status: 501,
+      message:
+        "On-device dictation: Download the models in Settings > Plugins > On-device dictation",
+      code: "not_configured",
+      body: {
+        code: "not_configured",
+        message:
+          "On-device dictation: Download the models in Settings > Plugins > On-device dictation",
+        details: { pluginId: "dictation" },
+      },
+    }),
+  );
+  const { result } = renderHook(() =>
+    useVoiceInput({
+      recordingKey: "thread/plugin-not-ready",
+      onTranscribe: transcribe,
+      onTranscript: vi.fn(),
+    }),
+  );
+  await act(() => result.current.start());
+  vi.advanceTimersByTime(1500);
+  await act(async () => result.current.stop("insert"));
+
+  expect(result.current.failedRecordings[0]?.pluginId).toBe("dictation");
+  expect(result.current.failedRecordings[0]?.errorMessage).toBe(
+    "On-device dictation: Download the models in Settings > Plugins > On-device dictation",
+  );
 });
 
 it.each(["insert", "send"] as const)(
@@ -783,4 +858,344 @@ it("keeps the same recorder and captured audio when a microphone disconnects, an
   expect(lateStop).toHaveBeenCalledOnce();
   expect(transcribe).toHaveBeenCalledOnce();
   expect(result.current.stream).toBeNull();
+});
+
+const readyVoiceServices: SystemAiServicesResponse = {
+  selections: {
+    "thread-title": { mode: "automatic" },
+    "commit-message": { mode: "automatic" },
+    voice: { mode: "automatic" },
+  },
+  services: [
+    {
+      id: "whisper",
+      displayName: "Whisper (this Mac)",
+      pluginId: "dictation",
+      tasks: ["voice"],
+      automaticRank: 0,
+      status: { ready: true },
+    },
+  ],
+};
+
+function blockedVoiceServices(
+  pluginId: string,
+  message: string,
+): SystemAiServicesResponse {
+  return {
+    ...readyVoiceServices,
+    services: [
+      {
+        ...readyVoiceServices.services[0]!,
+        pluginId,
+        status: { ready: false, message },
+      },
+    ],
+  };
+}
+
+function renderVoiceInputWithServices(
+  options: Parameters<typeof useVoiceInput>[0],
+  cached: SystemAiServicesResponse | undefined,
+) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  if (cached !== undefined) {
+    queryClient.setQueryData(["systemAiServices"], cached);
+  }
+  const fetchQuery = vi.spyOn(queryClient, "fetchQuery");
+  const rendered = renderHook(() => useVoiceInput(options), {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    ),
+  });
+  return { ...rendered, fetchQuery };
+}
+
+it("records from cached readiness without refetching the voice services", async () => {
+  aiServicesQueryFn.mockReset();
+  const getUserMedia = vi.mocked(navigator.mediaDevices.getUserMedia);
+  const { result, fetchQuery } = renderVoiceInputWithServices(
+    {
+      recordingKey: "thread/cached-ready",
+      onTranscribe: vi.fn(),
+      onTranscript: vi.fn(),
+    },
+    readyVoiceServices,
+  );
+
+  await act(() => result.current.start());
+
+  expect(result.current.state).toBe("recording");
+  expect(getUserMedia).toHaveBeenCalledOnce();
+  expect(fetchQuery).not.toHaveBeenCalled();
+  expect(openVoiceSetupPrompt).not.toHaveBeenCalled();
+});
+
+it("asks for the microphone in the same turn as the press when readiness is cached", async () => {
+  aiServicesQueryFn.mockReset();
+  const getUserMedia = vi.mocked(navigator.mediaDevices.getUserMedia);
+  const { result } = renderVoiceInputWithServices(
+    {
+      recordingKey: "thread/cached-ready-sync",
+      onTranscribe: vi.fn(),
+      onTranscript: vi.fn(),
+    },
+    readyVoiceServices,
+  );
+
+  const started = result.current.start();
+  expect(getUserMedia).toHaveBeenCalledOnce();
+  await act(async () => {
+    await started;
+  });
+
+  expect(result.current.state).toBe("recording");
+});
+
+it("never opens the microphone when it unmounts during the readiness check", async () => {
+  aiServicesQueryFn.mockReset();
+  let finish: (view: SystemAiServicesResponse) => void = () => {};
+  aiServicesQueryFn.mockReturnValue(
+    new Promise<SystemAiServicesResponse>((resolve) => {
+      finish = resolve;
+    }),
+  );
+  const getUserMedia = vi.mocked(navigator.mediaDevices.getUserMedia);
+  const { result, unmount } = renderVoiceInputWithServices(
+    {
+      recordingKey: "thread/unmounted-while-checking",
+      onTranscribe: vi.fn(),
+      onTranscript: vi.fn(),
+    },
+    blockedVoiceServices("bb--provider-claude-code", "Sign in to Claude Code"),
+  );
+
+  const started = result.current.start();
+  expect(getUserMedia).not.toHaveBeenCalled();
+  unmount();
+  await act(async () => {
+    finish(readyVoiceServices);
+    await started;
+  });
+
+  expect(getUserMedia).not.toHaveBeenCalled();
+  expect(openVoiceSetupPrompt).not.toHaveBeenCalled();
+});
+
+it("stays blocked when the readiness refetch fails behind blocked cached data", async () => {
+  aiServicesQueryFn.mockReset();
+  aiServicesQueryFn.mockRejectedValue(new Error("offline"));
+  const getUserMedia = vi.mocked(navigator.mediaDevices.getUserMedia);
+  const { result } = renderVoiceInputWithServices(
+    {
+      recordingKey: "thread/refetch-failed",
+      onTranscribe: vi.fn(),
+      onTranscript: vi.fn(),
+    },
+    blockedVoiceServices("bb--provider-claude-code", "Sign in to Claude Code"),
+  );
+
+  await act(() => result.current.start());
+
+  expect(aiServicesQueryFn).toHaveBeenCalledOnce();
+  expect(getUserMedia).not.toHaveBeenCalled();
+  expect(result.current.state).toBe("idle");
+  expect(openVoiceSetupPrompt).toHaveBeenCalledWith(
+    {
+      pluginId: "bb--provider-claude-code",
+      message: "Sign in to Claude Code",
+    },
+    null,
+  );
+  expect(requestDictationStatus).not.toHaveBeenCalled();
+});
+
+it("records when the dictation plugin reports ready despite a stale blocked view", async () => {
+  aiServicesQueryFn.mockReset();
+  aiServicesQueryFn.mockResolvedValue(
+    blockedVoiceServices("dictation", "Download the dictation models"),
+  );
+  vi.mocked(requestDictationStatus).mockResolvedValue({
+    state: "ready",
+    message: "On-device dictation is ready.",
+  });
+  const getUserMedia = vi.mocked(navigator.mediaDevices.getUserMedia);
+  const { result } = renderVoiceInputWithServices(
+    {
+      recordingKey: "thread/stale-dictation-view",
+      onTranscribe: vi.fn(),
+      onTranscript: vi.fn(),
+    },
+    blockedVoiceServices("dictation", "Download the dictation models"),
+  );
+
+  await act(() => result.current.start());
+
+  expect(result.current.state).toBe("recording");
+  expect(getUserMedia).toHaveBeenCalledOnce();
+  expect(invalidateAiServices).toHaveBeenCalledWith({
+    queryClient: expect.anything(),
+  });
+  expect(openVoiceSetupPrompt).not.toHaveBeenCalled();
+});
+
+it("does not ask for the microphone when the blocking service is not ready", async () => {
+  aiServicesQueryFn.mockReset();
+  aiServicesQueryFn.mockResolvedValue(
+    blockedVoiceServices("dictation", "Download the dictation models"),
+  );
+  const getUserMedia = vi.mocked(navigator.mediaDevices.getUserMedia);
+  const { result } = renderVoiceInputWithServices(
+    {
+      recordingKey: "thread/dictation-not-ready",
+      onTranscribe: vi.fn(),
+      onTranscript: vi.fn(),
+    },
+    blockedVoiceServices("dictation", "Download the dictation models"),
+  );
+
+  await act(() => result.current.start());
+
+  expect(getUserMedia).not.toHaveBeenCalled();
+  expect(result.current.state).toBe("idle");
+  expect(aiServicesQueryFn).toHaveBeenCalledOnce();
+  expect(openVoiceSetupPrompt).toHaveBeenCalledWith(
+    {
+      pluginId: "dictation",
+      message: "Download the dictation models",
+    },
+    null,
+  );
+});
+
+it("records when the refetched voice services became ready", async () => {
+  aiServicesQueryFn.mockReset();
+  aiServicesQueryFn.mockResolvedValue(readyVoiceServices);
+  const getUserMedia = vi.mocked(navigator.mediaDevices.getUserMedia);
+  const { result } = renderVoiceInputWithServices(
+    {
+      recordingKey: "thread/refetched-ready",
+      onTranscribe: vi.fn(),
+      onTranscript: vi.fn(),
+    },
+    blockedVoiceServices("dictation", "Download the dictation models"),
+  );
+
+  await act(() => result.current.start());
+
+  expect(aiServicesQueryFn).toHaveBeenCalledOnce();
+  expect(result.current.state).toBe("recording");
+  expect(getUserMedia).toHaveBeenCalledOnce();
+  expect(openVoiceSetupPrompt).not.toHaveBeenCalled();
+});
+
+it("keeps the first attempt's anchor when the microphone is pressed again while readiness is pending", async () => {
+  aiServicesQueryFn.mockReset();
+  const blocked = blockedVoiceServices(
+    "dictation",
+    "Download the dictation models",
+  );
+  let finish: (view: SystemAiServicesResponse) => void = () => {};
+  aiServicesQueryFn.mockReturnValue(
+    new Promise<SystemAiServicesResponse>((resolve) => {
+      finish = resolve;
+    }),
+  );
+  const { result } = renderVoiceInputWithServices(
+    {
+      recordingKey: "thread/anchor-during-pending-readiness",
+      onTranscribe: vi.fn(),
+      onTranscript: vi.fn(),
+    },
+    blocked,
+  );
+  const firstMic = trackableMic();
+  const secondMic = trackableMic();
+
+  noteVoiceSetupStartAnchor(firstMic);
+  const started = result.current.start();
+  noteVoiceSetupStartAnchor(secondMic);
+  act(() => {
+    void result.current.start();
+  });
+  await act(async () => {
+    finish(blocked);
+    await started;
+  });
+
+  expect(openVoiceSetupPrompt).toHaveBeenCalledTimes(1);
+  expect(openVoiceSetupPrompt).toHaveBeenCalledWith(
+    {
+      pluginId: "dictation",
+      message: "Download the dictation models",
+    },
+    firstMic,
+  );
+});
+
+it("does not let a keyboard start inherit the previous click's anchor", async () => {
+  aiServicesQueryFn.mockReset();
+  aiServicesQueryFn.mockResolvedValue(
+    blockedVoiceServices("dictation", "Download the dictation models"),
+  );
+  const { result } = renderVoiceInputWithServices(
+    {
+      recordingKey: "thread/keyboard-start-anchor",
+      onTranscribe: vi.fn(),
+      onTranscript: vi.fn(),
+    },
+    blockedVoiceServices("dictation", "Download the dictation models"),
+  );
+  const mic = trackableMic();
+
+  noteVoiceSetupStartAnchor(mic);
+  await act(() => result.current.start());
+  await act(() => result.current.start());
+
+  expect(openVoiceSetupPrompt).toHaveBeenNthCalledWith(
+    1,
+    {
+      pluginId: "dictation",
+      message: "Download the dictation models",
+    },
+    mic,
+  );
+  expect(openVoiceSetupPrompt).toHaveBeenNthCalledWith(
+    2,
+    {
+      pluginId: "dictation",
+      message: "Download the dictation models",
+    },
+    null,
+  );
+  expect(takeVoiceSetupStartAnchor()).toBeNull();
+});
+
+it("points the prompt at any other blocking service", async () => {
+  aiServicesQueryFn.mockReset();
+  aiServicesQueryFn.mockResolvedValue(
+    blockedVoiceServices("bb--provider-claude-code", "Sign in to Claude Code"),
+  );
+  const getUserMedia = vi.mocked(navigator.mediaDevices.getUserMedia);
+  const { result } = renderVoiceInputWithServices(
+    {
+      recordingKey: "thread/provider-not-ready",
+      onTranscribe: vi.fn(),
+      onTranscript: vi.fn(),
+    },
+    blockedVoiceServices("bb--provider-claude-code", "Sign in to Claude Code"),
+  );
+
+  await act(() => result.current.start());
+
+  expect(getUserMedia).not.toHaveBeenCalled();
+  expect(openVoiceSetupPrompt).toHaveBeenCalledWith(
+    {
+      pluginId: "bb--provider-claude-code",
+      message: "Sign in to Claude Code",
+    },
+    null,
+  );
 });

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import "fake-indexeddb/auto";
-import { clear, createStore, keys } from "idb-keyval";
+import { clear, createStore, getMany, keys } from "idb-keyval";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
@@ -40,7 +40,7 @@ it("restores a recording that never finished transcribing after a reload", async
     },
     { persist: true },
   );
-  before.failVoiceRecording(other.id, "HTTP 500");
+  before.failVoiceRecording(other.id, "HTTP 500", null);
   await waitFor(async () =>
     expect(await keys(recordingsDatabase)).toHaveLength(2),
   );
@@ -60,6 +60,57 @@ it("restores a recording that never finished transcribing after a reload", async
   expect(restored?.file.name).toBe("recording.webm");
   expect(restored?.file.type).toBe("audio/webm");
   expect(await restored?.file.text()).toBe("spoken audio");
+});
+
+it("keeps the not-ready plugin of a failed recording across a reload", async () => {
+  const before = await loadFreshStore();
+  const recording = before.saveVoiceRecording(
+    {
+      key: "thread/thr_plugin",
+      file: recordingFile("spoken audio"),
+      promptContext: undefined,
+      delivery: "insert",
+    },
+    { persist: true },
+  );
+  before.failVoiceRecording(
+    recording.id,
+    "On-device dictation: Download the models in Settings",
+    "dictation",
+  );
+  await waitFor(async () => {
+    const stored = await getMany<{ pluginId?: string | null }>(
+      await keys(recordingsDatabase),
+      recordingsDatabase,
+    );
+    expect(stored[0]?.pluginId).toBe("dictation");
+  });
+
+  const after = await loadFreshStore();
+  const { result } = renderHook(() =>
+    after.useFailedVoiceRecordings("thread/thr_plugin"),
+  );
+  await waitFor(() => expect(result.current).toHaveLength(1));
+  expect(result.current[0]?.pluginId).toBe("dictation");
+});
+
+it("leaves the plugin off a failed recording when no single plugin applies", async () => {
+  const store = await loadFreshStore();
+  const recording = store.saveVoiceRecording(
+    {
+      key: "thread/thr_plain",
+      file: recordingFile("spoken audio"),
+      promptContext: undefined,
+      delivery: "insert",
+    },
+    { persist: false },
+  );
+  store.failVoiceRecording(recording.id, "Service unavailable", null);
+  const { result } = renderHook(() =>
+    store.useFailedVoiceRecordings("thread/thr_plain"),
+  );
+  await waitFor(() => expect(result.current).toHaveLength(1));
+  expect(result.current[0]?.pluginId).toBeUndefined();
 });
 
 it("leaves nothing stored once recordings are deleted, even before their saves finish", async () => {
@@ -83,7 +134,7 @@ it("leaves nothing stored once recordings are deleted, even before their saves f
     },
     { persist: true },
   );
-  before.failVoiceRecording(discarded.id, "Service unavailable");
+  before.failVoiceRecording(discarded.id, "Service unavailable", null);
   const { result } = renderHook(() =>
     before.useFailedVoiceRecordings("thread/thr_1"),
   );

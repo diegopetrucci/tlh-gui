@@ -6,6 +6,7 @@ Runbook for publishing the macOS Apple Silicon (arm64) tlh desktop app from `die
 
 ## Prerequisites
 
+- **CMake on the Mac that builds the app.** The bundled dictation plugin builds its whisper.cpp `whisper-cli` helper for macOS arm64 as part of `desktop:build` (through `@bb/bundled-plugins#build`), and a missing CMake fails that build with `Install CMake with: brew install cmake`. To build without the helper, at the cost of dictation reporting that it is unavailable, run the build with `TLH_DICTATION_SKIP_HELPER=1`; a release must not set it, and the workflow fails when the packaged app has no executable `builtin-plugins/dictation/dist/bin/whisper-cli`. See the patch inventory row "Bundled on-device dictation plugin".
 - An Apple Developer ID Application certificate for the team, exported from Keychain Access as a `.p12` with a password.
 - An app-specific password for the Apple ID that notarizes the app, and the Apple team ID.
 - **The `tlh-release` environment with a `main`-only deployment branch rule is the actual secret boundary.** Create it and verify the rule (`gh api repos/diegopetrucci/tlh-gui/environments/tlh-release` shows `custom_branch_policies: true`, and `gh api repos/diegopetrucci/tlh-gui/environments/tlh-release/deployment-branch-policies` lists only `main`) BEFORE adding any secrets or enabling the workflow. The in-workflow main guards are defense in depth, not the boundary.

@@ -1,11 +1,16 @@
 import { createMicrophoneRecordingStream } from "@/lib/microphone-recording-stream";
 import {
   useCallback,
+  useContext,
   useEffect,
   useRef,
   useState,
   type RefObject,
 } from "react";
+import { QueryClientContext } from "@tanstack/react-query";
+import type { SystemAiServicesResponse } from "@bb/server-contract";
+import { systemAiServicesQueryKey } from "@/hooks/queries/query-keys";
+import { systemAiServicesQueryOptions } from "@/hooks/queries/system-queries";
 import { useMicrophoneSignal } from "./useMicrophoneSignal";
 import { useAudioInputDevices } from "./useAudioInputDevices";
 import { appToast } from "@/components/ui/app-toast";
@@ -30,6 +35,16 @@ import {
   isDocumentVisible,
   subscribeToDocumentVisibility,
 } from "@/lib/document-visibility";
+import { voiceTranscriptionNotReadyPluginId } from "@/lib/voice-transcription-error";
+import {
+  DICTATION_PLUGIN_ID,
+  resolveVoiceReadiness,
+  type VoiceReadiness,
+} from "@/lib/voice-readiness";
+import { requestDictationStatus } from "@/lib/dictation-rpc";
+import { invalidateAiServices } from "@/hooks/cache-owners/system-config-cache-owner";
+import { openVoiceSetupPrompt } from "@/lib/voice-setup-store";
+import { takeVoiceSetupStartAnchor } from "@/lib/voice-setup-anchor";
 import {
   readVoiceSupportEnvironment,
   resolveVoiceSupport,
@@ -57,7 +72,13 @@ type TranscriptionResult =
   | { kind: "transcript"; text: string }
   | { kind: "empty" }
   | { kind: "cancelled" }
-  | { kind: "failed"; message: string };
+  | { kind: "failed"; message: string; pluginId: string | null };
+
+type VoiceGateDecision =
+  | { kind: "continue" }
+  | { kind: "blocked"; pluginId: string; message: string };
+
+const CONTINUE: VoiceGateDecision = { kind: "continue" };
 
 const MIN_RECORDING_DURATION_MS = 1_000;
 const CHUNK_TIMESLICE_MS = 250;
@@ -225,15 +246,23 @@ async function runVoiceTranscription(
       ? { kind: "cancelled" }
       : { kind: "transcript", text };
   } catch (error) {
-    return signal.aborted ||
+    if (
+      signal.aborted ||
       (error instanceof DOMException && error.name === "AbortError")
-      ? { kind: "cancelled" }
-      : { kind: "failed", message: resolveRecordingErrorMessage(error) };
+    ) {
+      return { kind: "cancelled" };
+    }
+    return {
+      kind: "failed",
+      message: resolveRecordingErrorMessage(error),
+      pluginId: voiceTranscriptionNotReadyPluginId(error),
+    };
   }
 }
 
 export function useVoiceInput(options: UseVoiceInputOptions) {
   const preferredAudioInputDeviceId = useAudioInputDevicePreferenceValue();
+  const queryClient = useContext(QueryClientContext);
   const {
     devices,
     hasDeviceAccess,
@@ -502,9 +531,9 @@ export function useVoiceInput(options: UseVoiceInputOptions) {
       }
       if (result.kind === "failed") {
         if (mountedRef.current) {
-          failVoiceRecording(recording.id, result.message);
+          failVoiceRecording(recording.id, result.message, result.pluginId);
         } else if (persistRecordings) {
-          failVoiceRecording(recording.id, result.message);
+          failVoiceRecording(recording.id, result.message, result.pluginId);
           appToast.error("Couldn't transcribe your recording", {
             description: "It's saved in its composer so you can retry.",
           });
@@ -545,7 +574,49 @@ export function useVoiceInput(options: UseVoiceInputOptions) {
     [options, runTranscription, settleTranscription],
   );
 
+  const cachedVoiceReadiness = useCallback((): VoiceReadiness => {
+    if (queryClient === undefined) return { kind: "ready" };
+    return resolveVoiceReadiness(
+      queryClient.getQueryData<SystemAiServicesResponse>(
+        systemAiServicesQueryKey(),
+      ),
+    );
+  }, [queryClient]);
+
+  const resolveVoiceGate = useCallback(
+    async (cached: VoiceReadiness): Promise<VoiceGateDecision> => {
+      if (queryClient === undefined) return CONTINUE;
+      let readiness = cached;
+      try {
+        readiness = resolveVoiceReadiness(
+          await queryClient.fetchQuery({
+            ...systemAiServicesQueryOptions(),
+            staleTime: 0,
+          }),
+        );
+      } catch {
+        if (cached.kind !== "blocked") return CONTINUE;
+        readiness = cached;
+      }
+      if (readiness.kind !== "blocked") return CONTINUE;
+      if (readiness.pluginId === DICTATION_PLUGIN_ID) {
+        const status = await requestDictationStatus().catch(() => null);
+        if (status?.state === "ready") {
+          void invalidateAiServices({ queryClient });
+          return CONTINUE;
+        }
+      }
+      return {
+        kind: "blocked",
+        pluginId: readiness.pluginId,
+        message: readiness.message,
+      };
+    },
+    [queryClient],
+  );
+
   const start = useCallback(async () => {
+    const anchor = takeVoiceSetupStartAnchor();
     if (!isSupported) {
       showError(voiceUnsupportedMessage(unsupportedReason));
       return;
@@ -689,12 +760,36 @@ export function useVoiceInput(options: UseVoiceInputOptions) {
         ),
       );
     };
-    await beginRecording()
-      .then(undefined, handleStartError)
-      .finally(() => {
-        startingRef.current = false;
-      });
+    const run = () =>
+      beginRecording()
+        .then(undefined, handleStartError)
+        .finally(() => {
+          startingRef.current = false;
+        });
+    const cached = cachedVoiceReadiness();
+    if (cached.kind === "ready") {
+      await run();
+      return;
+    }
+    const decision = await resolveVoiceGate(cached).catch(() => CONTINUE);
+    if (request !== deviceRequestRef.current || !mountedRef.current) {
+      startingRef.current = false;
+      return;
+    }
+    if (decision.kind === "blocked") {
+      startingRef.current = false;
+      openVoiceSetupPrompt(
+        {
+          pluginId: decision.pluginId,
+          message: decision.message,
+        },
+        anchor,
+      );
+      return;
+    }
+    await run();
   }, [
+    cachedVoiceReadiness,
     isSupported,
     options,
     unsupportedReason,
@@ -704,6 +799,7 @@ export function useVoiceInput(options: UseVoiceInputOptions) {
     releaseRecordingWakeLock,
     refreshDevices,
     requestRecordingWakeLock,
+    resolveVoiceGate,
     showError,
     state,
     stopMediaStream,

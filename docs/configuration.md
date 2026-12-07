@@ -1358,6 +1358,20 @@ per-device permission; the plugin's settings page offers permission and test
 controls. See the `push-notifications` skill for levels, devices, and
 `bb push-notifications test|thread`.
 
+### On-device dictation
+
+The bundled On-device dictation plugin (`dictation`) transcribes voice input on
+macOS Apple silicon with whisper.cpp, and Automatic tries it last, after every
+other voice service. It needs a one-time download of its Whisper and Silero VAD
+models (about 575 MB) from its plugin page, the command palette, or
+`bb dictation download`; `bb dictation status` reports whether it can transcribe
+yet and `bb dictation remove` deletes the models and any partial download (each
+accepts `--json`). `vocabulary` is the comma-separated list of words and names
+dictation should spell right (default `TLH`); set it with
+`bb plugin config dictation set vocabulary "<words>"` or on the plugin page.
+Disable the plugin with `bb plugin disable dictation`. See the `dictation` skill
+for the commands and their behaviour.
+
 ### Inbox plugin
 
 The bundled Inbox plugin (`bb--inbox`, fork-only) collects finished, failed,

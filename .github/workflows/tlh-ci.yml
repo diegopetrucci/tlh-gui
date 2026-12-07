@@ -38,6 +38,9 @@ jobs:
       - name: Check mise toolchain pins
         run: node scripts/tlh/check-mise-toolchain.mjs
 
+      - name: Check the dictation helper job's relevance gating
+        run: node --test scripts/tlh/dictation-helper-relevance.test.mjs
+
       - name: Setup workspace tools
         uses: ./.github/actions/setup-workspace-tools
         with:
@@ -229,4 +232,102 @@ jobs:
           if-no-files-found: ignore
 
       - name: Bound saved Turbo cache
+        run: node scripts/prune-turbo-cache.mjs --dir .turbo/cache --max-size-mb 1024
+
+  dictation-helper:
+    name: Dictation helper (macos-15, Node 22.x)
+    runs-on: macos-15
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Decide whether this change involves the dictation helper
+        id: relevance
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          RELEVANT_PATHS: "^(plugins/dictation/|packages/plugin-build/|packages/bundled-plugins/|pnpm-lock\\.yaml$|turbo\\.json$|\\.github/workflows/|\\.github/actions/)"
+        run: |
+          set -euo pipefail
+          decide() {
+            printf 'relevant=%s\n' "$1" >> "$GITHUB_OUTPUT"
+            printf '%s\n' "$2"
+          }
+          base=""
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            # Checkout leaves the PR's merge commit in place, and its first
+            # parent is the base branch tip the PR was merged into, so the diff
+            # below is exactly the PR's own change.
+            if git rev-parse --verify --quiet "HEAD^1" >/dev/null; then
+              base="HEAD^1"
+            else
+              decide true "the checked-out merge commit has no first parent, so the helper is built"
+              exit 0
+            fi
+          elif [[ "$EVENT_NAME" == "push" && -n "$BEFORE_SHA" && "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]]; then
+            # A push compares against the commit it replaces, which may be
+            # further back than the clone reaches. A base that cannot be
+            # fetched means an unknown change set, so the helper is built.
+            if ! git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
+              git fetch --no-tags --depth=1 origin "$BEFORE_SHA" >/dev/null 2>&1 || true
+            fi
+            if git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
+              base="$BEFORE_SHA"
+            else
+              decide true "cannot fetch the push base commit ${BEFORE_SHA}, so the helper is built"
+              exit 0
+            fi
+          fi
+          if [[ -z "$base" ]]; then
+            decide true "no comparable base commit, so the helper is built"
+            exit 0
+          fi
+          changed="$(git diff --name-only "$base" HEAD)"
+          matching="$(printf '%s\n' "$changed" | grep -E "$RELEVANT_PATHS" || true)"
+          if [[ -z "$matching" ]]; then
+            decide false "no relevant path changed between ${base} and HEAD"
+            exit 0
+          fi
+          decide true "relevant paths changed between ${base} and HEAD:"
+          printf '%s\n' "$matching"
+
+      - name: Setup workspace tools
+        if: steps.relevance.outputs.relevant == 'true'
+        uses: ./.github/actions/setup-workspace-tools
+        with:
+          node-version: ${{ env.PRIMARY_NODE_VERSION }}
+          pnpm-version: ${{ env.PNPM_VERSION }}
+
+      - name: Install dependencies
+        if: steps.relevance.outputs.relevant == 'true'
+        timeout-minutes: 10
+        run: bash .github/actions/setup-workspace/install-dependencies.sh
+
+      - name: Require an arm64 runner with CMake
+        if: steps.relevance.outputs.relevant == 'true'
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "arm64"
+          cmake --version
+
+      - name: Build the whisper.cpp helper
+        if: steps.relevance.outputs.relevant == 'true'
+        run: pnpm exec turbo run build:whisper-cli --filter=bb-plugin-dictation --output-logs=new-only
+
+      - name: Test the dictation plugin
+        if: steps.relevance.outputs.relevant == 'true'
+        env:
+          VITEST_MAX_WORKERS: "2"
+        run: pnpm exec turbo run test --filter=bb-plugin-dictation --output-logs=new-only --concurrency=2
+
+      - name: Smoke the helper against whisper.cpp's tiny test model
+        if: steps.relevance.outputs.relevant == 'true'
+        run: node plugins/dictation/scripts/smoke-whisper-cli.mjs --helper plugins/dictation/native/bin/whisper-cli --stamp plugins/dictation/native/build.json --cache-dir "${{ runner.temp }}/dictation-smoke"
+
+      - name: Bound saved Turbo cache
+        if: steps.relevance.outputs.relevant == 'true'
         run: node scripts/prune-turbo-cache.mjs --dir .turbo/cache --max-size-mb 1024

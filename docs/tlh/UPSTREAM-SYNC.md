@@ -31,6 +31,7 @@ Each intake should produce:
 - one fork PR merged into `main` with a merge commit,
 - one ledger row appended to `.upstream-ledger.jsonl`, and
 - patch-inventory updates in `docs/tlh/patch-inventory.md` if a TLH delta was added, removed, or re-verified.
+- a check of the "Bundled on-device dictation plugin" row: re-run `pnpm install` after carrying upstream's `packages/bundled-plugins/package.json` and lockfile, confirm the registry entry, the `plugins/bb-official.json` block, the `Mic` marketplace icon, the `smoke-tarball.mjs` expectation and the two test lists keep `dictation`, and re-check that `orderedAiServices` still ranks `bb-ai` first and the dictation plugin last. Upstream `scripts/check-source-nul.mjs` must keep the `.webm`, `.ogg` and `.wav` exemptions the plugin's audio fixtures need, and `turbo.json` must keep `bb-plugin-dictation#typecheck` depending on `@get-bb/plugin-sdk#build:types`.
 - a check of the "bb account services removed" row: re-run `git rm` for upstream changes to `plugins/bb-account`, `plugins/bb-ai`, `plugins/connect`, `plugins/connect-next` and `docs/connect-next.md`, and confirm the registry and manifests do not re-add them.
 
 ## 3. Exception-only ledger plus git DAG are authoritative
@@ -90,7 +91,7 @@ Upstream GitHub Actions workflows stay disabled via GitHub repo settings. Intake
 1. List current workflows: `gh api repos/diegopetrucci/tlh-gui/actions/workflows`
 2. Identify and disable any new upstream workflows added since the previous intake.
 
-Fork CI lives in `.github/workflows/tlh-ci.yml` (added by a later ticket) and is independent of upstream workflows.
+Fork CI lives in `.github/workflows/tlh-ci.yml` (added by a later ticket) and is independent of upstream workflows. It carries one macOS-only job, `dictation-helper` (see the patch inventory row "tlh-ci macOS dictation helper job"): the bundled dictation helper is a macOS arm64 binary built with CMake, so the Linux shards cannot build, test or smoke it, and the job is relevance-gated so it only spends minutes when the plugin, its build inputs or the workflows change. An intake takes the fork's version of `tlh-ci.yml` and keeps that job, the `checks` step that runs `node --test scripts/tlh/dictation-helper-relevance.test.mjs`, and the matching packaged-helper check in `.github/workflows/tlh-release-desktop.yml`.
 
 ## 6. Conflict guidance
 

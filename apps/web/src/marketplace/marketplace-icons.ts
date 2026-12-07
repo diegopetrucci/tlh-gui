@@ -35,6 +35,7 @@ import ListViewIcon from "@hugeicons/core-free-icons/ListViewIcon";
 import LockIcon from "@hugeicons/core-free-icons/LockIcon";
 import Mail02Icon from "@hugeicons/core-free-icons/Mail02Icon";
 import MessageQuestionIcon from "@hugeicons/core-free-icons/MessageQuestionIcon";
+import Mic02Icon from "@hugeicons/core-free-icons/Mic02Icon";
 import PaintBoardIcon from "@hugeicons/core-free-icons/PaintBoardIcon";
 import PuzzleIcon from "@hugeicons/core-free-icons/PuzzleIcon";
 import RepeatIcon from "@hugeicons/core-free-icons/RepeatIcon";
@@ -89,6 +90,7 @@ const PLUGIN_ICONS: Readonly<Record<string, IconSvgElement | undefined>> = {
   MessageQuestion: MessageQuestionIcon,
   MessageSquare: BubbleChatIcon,
   MessageSquarePlus: BubbleChatAddIcon,
+  Mic: Mic02Icon,
   Palette: PaintBoardIcon,
   PanelLeft: SidebarLeftIcon,
   Puzzle: PuzzleIcon,

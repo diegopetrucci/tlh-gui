@@ -184,3 +184,12 @@ export function writeCachedAiServices(
     view,
   );
 }
+
+export function invalidateAiServices(args: {
+  queryClient: QueryClient;
+}): Promise<void> {
+  return args.queryClient.invalidateQueries({
+    exact: true,
+    queryKey: systemAiServicesQueryKey(),
+  });
+}

@@ -1,3 +1,4 @@
+import type { AiServiceNotReadyErrorDetails } from "@bb/server-contract";
 import type { LoggedWorkSessionDeps } from "../../types.js";
 import { ApiError } from "../../errors.js";
 import { isAiTaskAvailable, runAiTask } from "./ai-tasks.js";
@@ -19,6 +20,17 @@ export function resolveVoiceTranscriptionEnabled(
 function trimPrompt(prompt: string | undefined): string | null {
   const trimmed = prompt?.trim() ?? "";
   return trimmed.length > 0 ? trimmed : null;
+}
+
+function notConfiguredError(
+  message: string,
+  pluginId: string | null,
+): ApiError {
+  if (pluginId === null) {
+    return new ApiError(501, "not_configured", message);
+  }
+  const details: AiServiceNotReadyErrorDetails = { pluginId };
+  return new ApiError(501, "not_configured", message, { details });
 }
 
 export async function transcribeVoiceInput(
@@ -51,7 +63,7 @@ export async function transcribeVoiceInput(
   switch (outcome.reason) {
     case "off":
     case "unavailable":
-      throw new ApiError(501, "not_configured", outcome.message);
+      throw notConfiguredError(outcome.message, outcome.notReadyPluginId);
     case "timeout":
       throw new ApiError(
         504,

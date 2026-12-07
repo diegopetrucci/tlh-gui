@@ -225,6 +225,11 @@ export const BUILTIN_PLUGINS = [
     pluginId: "bb--inbox",
     defaultEnabled: true,
   },
+  {
+    name: "dictation",
+    pluginId: "dictation",
+    defaultEnabled: true,
+  },
 ].map((plugin): BundledPluginDefinition => ({
   ...plugin,
   autoInstall: true,

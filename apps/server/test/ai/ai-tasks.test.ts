@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createAiServiceRegistry } from "../../src/services/ai/ai-service-registry.js";
 import {
   isAiTaskAvailable,
+  orderedAiServices,
   runAiTask,
   runTextAiTask,
 } from "../../src/services/ai/ai-tasks.js";
@@ -12,7 +13,39 @@ import { withTestHarness } from "../helpers/test-app.js";
 const PROMPT = "Write a title for: fix the flaky login test";
 
 describe("AI task routing", () => {
-  it("moves to the next Automatic service when one rejects or is not ready", async () => {
+  it("ranks on-device dictation after every other service and bb-ai first", async () => {
+    await withTestHarness({}, async (harness) => {
+      registerFakeAiService(harness.deps.aiServices, {
+        id: "whisper",
+        pluginId: "dictation",
+      });
+      registerFakeAiService(harness.deps.aiServices, {
+        id: "zeta",
+        pluginId: "zeta-plugin",
+      });
+      registerFakeAiService(harness.deps.aiServices, {
+        id: "alpha",
+        pluginId: "alpha-plugin",
+      });
+      registerFakeAiService(harness.deps.aiServices, {
+        id: "bb",
+        pluginId: "bb-ai",
+      });
+
+      expect(
+        orderedAiServices(harness.deps).map(
+          (service) => `${service.pluginId}/${service.id}`,
+        ),
+      ).toEqual([
+        "bb-ai/bb",
+        "alpha-plugin/alpha",
+        "zeta-plugin/zeta",
+        "dictation/whisper",
+      ]);
+    });
+  });
+
+  it("skips a not-ready service and reports the failure of the one it called", async () => {
     await withTestHarness({}, async (harness) => {
       const codex = registerFakeAiService(harness.deps.aiServices, {
         id: "codex",
@@ -41,8 +74,52 @@ describe("AI task routing", () => {
       expect(codex.completeCalls).toEqual([]);
       expect(failed).toMatchObject({
         ok: false,
-        reason: "unavailable",
-        message: "Fake AI: Sign in to Codex",
+        reason: "failed",
+        message: "Fake AI: upstream down",
+        notReadyPluginId: null,
+      });
+    });
+  });
+
+  it("reports the failure of a service it called instead of a later not-ready one", async () => {
+    await withTestHarness({}, async (harness) => {
+      registerFakeAiService(harness.deps.aiServices, {
+        id: "codex",
+        pluginId: "provider-codex",
+        displayName: "Codex",
+        builtin: true,
+        transcribe: async () => {
+          throw new Error("Codex lost its session");
+        },
+        status: async () => ({ ready: true }),
+      });
+      registerFakeAiService(harness.deps.aiServices, {
+        id: "whisper",
+        pluginId: "dictation",
+        displayName: "On-device dictation",
+        transcribe: async () => "unused",
+        status: async () => ({
+          ready: false,
+          message: "Download the dictation models",
+        }),
+      });
+
+      const outcome = await runAiTask(harness.deps, {
+        task: "voice",
+        label: "test",
+        call: (service, signal) =>
+          service.transcribe!(new File(["audio"], "voice.webm"), {
+            signal,
+            hint: null,
+          }),
+        accept: (value) => value,
+      });
+
+      expect(outcome).toMatchObject({
+        ok: false,
+        reason: "failed",
+        message: "Codex: Codex lost its session",
+        notReadyPluginId: null,
       });
     });
   });

@@ -4,6 +4,7 @@ import { Button } from "@bb/shared-ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@bb/shared-ui/tooltip";
 import { Icon } from "@bb/shared-ui/icon";
 import { Popover, PopoverAnchor } from "@bb/shared-ui/popover";
+import { noteVoiceSetupStartAnchor } from "@/lib/voice-setup-anchor";
 import { MicrophonePreferencesSplit } from "./MicrophonePreferencesSplit";
 import { MicrophonePreferencesPopoverContent } from "./MicrophonePreferencesPopoverContent";
 
@@ -41,6 +42,7 @@ export function VoiceInputButton({
                   if (visibleWarning) {
                     setOpen(true);
                   } else {
+                    noteVoiceSetupStartAnchor(event.currentTarget);
                     setRecoveredWarning(null);
                     props.onClick?.(event);
                   }

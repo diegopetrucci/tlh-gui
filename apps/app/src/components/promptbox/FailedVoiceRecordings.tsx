@@ -7,6 +7,8 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@bb/shared-ui/tooltip";
+import { Link } from "react-router-dom";
+import { getPluginConfigurationRoutePath } from "@/lib/route-paths";
 import type { FailedVoiceRecording } from "@/lib/voice-recording-store";
 
 interface FailedVoiceRecordingsProps {
@@ -39,6 +41,7 @@ export function FailedVoiceRecordings({
         {recordings.map((recording) => {
           const errorMessage =
             recording.errorMessage ?? "Transcription did not finish";
+          const pluginId = recording.pluginId;
           return (
             <div
               key={recording.id}
@@ -90,6 +93,18 @@ export function FailedVoiceRecordings({
                 >
                   {recording.retrying ? "Retrying…" : "Retry"}
                 </Button>
+                {pluginId === undefined ? null : (
+                  <Button
+                    asChild
+                    size="sm"
+                    variant="ghost"
+                    className={cn(ACTION_BUTTON_CLASS, "text-muted-foreground")}
+                  >
+                    <Link to={getPluginConfigurationRoutePath({ pluginId })}>
+                      Open settings
+                    </Link>
+                  </Button>
+                )}
                 <Button
                   type="button"
                   size="sm"

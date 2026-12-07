@@ -26,6 +26,22 @@ function registerCodexVoice(
   });
 }
 
+function registerNotReadyVoice(
+  harness: TestAppHarness,
+  args: { pluginId: string; serviceId: string; displayName: string },
+) {
+  return registerFakeAiService(harness.deps.aiServices, {
+    id: args.serviceId,
+    pluginId: args.pluginId,
+    displayName: args.displayName,
+    status: async () => ({
+      ready: false,
+      message:
+        "Download the models in Settings > Plugins > On-device dictation",
+    }),
+  });
+}
+
 async function postVoice(
   harness: TestAppHarness,
   file: File,
@@ -102,6 +118,188 @@ describe("voice transcription", () => {
           signal: new AbortController().signal,
         }),
       ).rejects.toMatchObject({ status: 501 });
+    });
+  });
+
+  it("names the plugin of a not-ready selected voice service", async () => {
+    await withTestHarness({}, async (harness) => {
+      registerNotReadyVoice(harness, {
+        pluginId: "dictation",
+        serviceId: "whisper",
+        displayName: "On-device dictation",
+      });
+      setAiServiceSelection(harness.deps.db, "voice", {
+        mode: "service",
+        pluginId: "dictation",
+        serviceId: "whisper",
+      });
+
+      const response = await postVoice(harness, voiceFile());
+
+      expect(response.status).toBe(501);
+      await expect(response.json()).resolves.toEqual({
+        code: "not_configured",
+        message:
+          "On-device dictation: Download the models in Settings > Plugins > On-device dictation",
+        details: { pluginId: "dictation" },
+      });
+    });
+  });
+
+  it("names the plugin of a selected voice service that is not loaded", async () => {
+    await withTestHarness({}, async (harness) => {
+      setAiServiceSelection(harness.deps.db, "voice", {
+        mode: "service",
+        pluginId: "dictation",
+        serviceId: "whisper",
+      });
+
+      const response = await postVoice(harness, voiceFile());
+
+      expect(response.status).toBe(501);
+      await expect(response.json()).resolves.toMatchObject({
+        code: "not_configured",
+        details: { pluginId: "dictation" },
+      });
+    });
+  });
+
+  it("names on-device dictation under Automatic when it is the fallback", async () => {
+    await withTestHarness({}, async (harness) => {
+      registerNotReadyVoice(harness, {
+        pluginId: "zeta-plugin",
+        serviceId: "zeta",
+        displayName: "Zeta dictation",
+      });
+      registerNotReadyVoice(harness, {
+        pluginId: "dictation",
+        serviceId: "whisper",
+        displayName: "On-device dictation",
+      });
+
+      const response = await postVoice(harness, voiceFile());
+
+      expect(response.status).toBe(501);
+      await expect(response.json()).resolves.toEqual({
+        code: "not_configured",
+        message:
+          "On-device dictation: Download the models in Settings > Plugins > On-device dictation",
+        details: { pluginId: "dictation" },
+      });
+    });
+  });
+
+  it("names the first not-ready service when on-device dictation cannot transcribe here", async () => {
+    await withTestHarness({}, async (harness) => {
+      registerNotReadyVoice(harness, {
+        pluginId: "alpha-plugin",
+        serviceId: "alpha",
+        displayName: "Alpha voice",
+      });
+      registerNotReadyVoice(harness, {
+        pluginId: "zeta-plugin",
+        serviceId: "zeta",
+        displayName: "Zeta voice",
+      });
+
+      const response = await postVoice(harness, voiceFile());
+
+      expect(response.status).toBe(501);
+      await expect(response.json()).resolves.toEqual({
+        code: "not_configured",
+        message:
+          "Alpha voice: Download the models in Settings > Plugins > On-device dictation",
+        details: { pluginId: "alpha-plugin" },
+      });
+    });
+  });
+
+  it("tries every other voice service before on-device dictation", async () => {
+    await withTestHarness({}, async (harness) => {
+      const dictation = registerNotReadyVoice(harness, {
+        pluginId: "dictation",
+        serviceId: "whisper",
+        displayName: "On-device dictation",
+      });
+      const codex = registerCodexVoice(harness, async () => "from codex");
+
+      const response = await postVoice(harness, voiceFile());
+
+      expect(response.status).toBe(200);
+      await expect(response.json()).resolves.toEqual({ text: "from codex" });
+      expect(codex.transcribeCalls).toHaveLength(1);
+      expect(dictation.transcribeCalls).toHaveLength(0);
+    });
+  });
+
+  it("falls through to on-device dictation when no provider can transcribe", async () => {
+    await withTestHarness({}, async (harness) => {
+      registerFakeAiService(harness.deps.aiServices, {
+        id: "codex",
+        pluginId: "provider-codex",
+        builtin: true,
+        status: async () => ({ ready: false, message: "Sign in to Codex" }),
+        transcribe: async () => "from codex",
+      });
+      const dictation = registerFakeAiService(harness.deps.aiServices, {
+        id: "whisper",
+        pluginId: "dictation",
+        displayName: "On-device dictation",
+        status: async () => ({ ready: true }),
+        transcribe: async () => "from dictation",
+      });
+
+      const response = await postVoice(harness, voiceFile());
+
+      expect(response.status).toBe(200);
+      await expect(response.json()).resolves.toEqual({
+        text: "from dictation",
+      });
+      expect(dictation.transcribeCalls).toHaveLength(1);
+    });
+  });
+
+  it("keeps an explicit on-device dictation selection even when a provider is ready", async () => {
+    await withTestHarness({}, async (harness) => {
+      const codex = registerCodexVoice(harness, async () => "from codex");
+      const dictation = registerFakeAiService(harness.deps.aiServices, {
+        id: "whisper",
+        pluginId: "dictation",
+        displayName: "On-device dictation",
+        status: async () => ({ ready: true }),
+        transcribe: async () => "from dictation",
+      });
+      setAiServiceSelection(harness.deps.db, "voice", {
+        mode: "service",
+        pluginId: "dictation",
+        serviceId: "whisper",
+      });
+
+      const response = await postVoice(harness, voiceFile());
+
+      expect(response.status).toBe(200);
+      await expect(response.json()).resolves.toEqual({
+        text: "from dictation",
+      });
+      expect(dictation.transcribeCalls).toHaveLength(1);
+      expect(codex.transcribeCalls).toHaveLength(0);
+    });
+  });
+
+  it("omits the plugin when no single plugin caused the failure", async () => {
+    await withTestHarness({}, async (harness) => {
+      registerCodexVoice(harness, async () => {
+        throw new Error("Codex rejected the audio");
+      });
+
+      const failed = await postVoice(harness, voiceFile());
+      expect(failed.status).toBe(502);
+      expect(await failed.json()).not.toHaveProperty("details");
+
+      setAiServiceSelection(harness.deps.db, "voice", { mode: "off" });
+      const off = await postVoice(harness, voiceFile());
+      expect(off.status).toBe(501);
+      expect(await off.json()).not.toHaveProperty("details");
     });
   });
 

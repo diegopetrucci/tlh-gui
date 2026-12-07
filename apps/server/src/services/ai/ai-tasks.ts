@@ -39,6 +39,7 @@ export type AiTaskOutcome<T> =
       ok: false;
       reason: AiTaskFailureReason;
       message: string;
+      notReadyPluginId: string | null;
       durationMs: number;
     };
 
@@ -66,8 +67,20 @@ class AiTaskTimeoutError extends Error {
   }
 }
 
+const DICTATION_PLUGIN_ID = "dictation";
+
+interface AiServiceBlocker {
+  readonly pluginId: string;
+  readonly message: string;
+}
+
 function compareIds(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function automaticRank(pluginId: string): number {
+  if (pluginId === "bb-ai") return 0;
+  return pluginId === DICTATION_PLUGIN_ID ? 2 : 1;
 }
 
 export function orderedAiServices(
@@ -77,7 +90,7 @@ export function orderedAiServices(
     .list()
     .sort(
       (a, b) =>
-        Number(b.pluginId === "bb-ai") - Number(a.pluginId === "bb-ai") ||
+        automaticRank(a.pluginId) - automaticRank(b.pluginId) ||
         compareIds(a.pluginId, b.pluginId) ||
         compareIds(a.id, b.id),
     );
@@ -183,10 +196,12 @@ export async function runAiTask<T>(
   const fail = (
     reason: AiTaskFailureReason,
     message: string,
+    notReadyPluginId: string | null = null,
   ): AiTaskOutcome<T> => ({
     ok: false,
     reason,
     message,
+    notReadyPluginId,
     durationMs: Date.now() - startedAt,
   });
   if (selection.mode === "off") {
@@ -196,12 +211,15 @@ export async function runAiTask<T>(
     return fail("cancelled", REQUEST_CANCELLED_MESSAGE);
   }
   const services = aiTaskServices(deps, args.task, selection);
+  const selectedPluginId =
+    selection.mode === "service" ? selection.pluginId : null;
   if (services.length === 0) {
     return fail(
       "unavailable",
       selection.mode === "service"
         ? `The selected AI service "${selection.serviceId}" is not loaded`
         : "No AI service is available",
+      selectedPluginId,
     );
   }
   const timeoutMs = args.timeoutMs ?? AI_TASK_TIMEOUT_MS[args.task];
@@ -209,19 +227,31 @@ export async function runAiTask<T>(
     reason: "unavailable",
     message: "No AI service is ready",
   };
+  let firstBlocker: AiServiceBlocker | null = null;
+  let dictationBlocker: AiServiceBlocker | null = null;
+  let calledService = false;
   for (const service of services) {
     const skipped = skipMessage(
       service,
       await deps.aiServices.status(aiServiceKey(service)),
     );
     if (skipped !== null) {
-      last = { reason: "unavailable", message: skipped };
+      const blocker: AiServiceBlocker = {
+        pluginId: service.pluginId,
+        message: skipped,
+      };
+      firstBlocker ??= blocker;
+      if (service.pluginId === DICTATION_PLUGIN_ID) {
+        dictationBlocker ??= blocker;
+      }
+      if (!calledService) last = { reason: "unavailable", message: skipped };
       continue;
     }
     if (args.signal?.aborted) {
       last = { reason: "cancelled", message: REQUEST_CANCELLED_MESSAGE };
       break;
     }
+    calledService = true;
     const link = linkedSignal(timeoutMs, args.signal);
     const fields = {
       task: args.task,
@@ -276,6 +306,16 @@ export async function runAiTask<T>(
       }
     } finally {
       link.dispose();
+    }
+  }
+  if (last.reason === "unavailable" && !calledService) {
+    const blocker = dictationBlocker ?? firstBlocker;
+    if (blocker !== null) {
+      return fail(
+        "unavailable",
+        blocker.message,
+        selectedPluginId ?? blocker.pluginId,
+      );
     }
   }
   return fail(last.reason, last.message);

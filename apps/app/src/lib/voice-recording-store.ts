@@ -23,6 +23,7 @@ export interface VoiceRecording {
 export interface FailedVoiceRecording extends VoiceRecording {
   errorMessage: string | null;
   retrying: boolean;
+  pluginId?: string;
 }
 
 interface VoiceRecordingEntry {
@@ -31,6 +32,7 @@ interface VoiceRecordingEntry {
   retryController: AbortController | null;
   status: "transcribing" | "failed" | "retrying";
   errorMessage: string | null;
+  pluginId: string | null;
 }
 
 const storedRecordingSchema = z.object({
@@ -44,6 +46,7 @@ const storedRecordingSchema = z.object({
   promptContext: z.string().nullable(),
   delivery: z.enum(["insert", "send"]),
   createdAt: z.number(),
+  pluginId: z.string().min(1).nullable().optional(),
 });
 
 type StoredRecording = z.infer<typeof storedRecordingSchema>;
@@ -71,6 +74,33 @@ function enqueueDatabaseTask(
   return databaseQueue;
 }
 
+async function storeRecording(
+  store: UseStore,
+  entry: VoiceRecordingEntry,
+): Promise<void> {
+  const { recording } = entry;
+  const stored: StoredRecording = {
+    id: recording.id,
+    key: recording.key,
+    audio: await recording.file.arrayBuffer(),
+    mimeType: recording.file.type,
+    fileName: recording.file.name,
+    promptContext: recording.promptContext ?? null,
+    delivery: recording.delivery,
+    createdAt: recording.createdAt,
+    pluginId: entry.pluginId,
+  };
+  await set([recording.key, recording.id], stored, store);
+}
+
+function persistRecording(entry: VoiceRecordingEntry): void {
+  if (!entry.persisted) return;
+  void enqueueDatabaseTask(async (store) => {
+    if (entries.get(entry.recording.id) !== entry) return;
+    await storeRecording(store, entry);
+  });
+}
+
 function notify(key: string): void {
   snapshots.delete(key);
   for (const listener of [...listeners]) listener();
@@ -88,6 +118,7 @@ function readSnapshot(key: string): readonly FailedVoiceRecording[] {
       ...entry.recording,
       errorMessage: entry.errorMessage,
       retrying: entry.status === "retrying",
+      ...(entry.pluginId === null ? {} : { pluginId: entry.pluginId }),
     });
   }
   failed.sort((left, right) => left.createdAt - right.createdAt);
@@ -107,8 +138,14 @@ function hydrate(key: string): void {
     for (const row of await getMany<unknown>(storedKeys, store)) {
       const parsed = storedRecordingSchema.safeParse(row);
       if (!parsed.success || entries.has(parsed.data.id)) continue;
-      const { audio, mimeType, fileName, promptContext, ...recording } =
-        parsed.data;
+      const {
+        audio,
+        mimeType,
+        fileName,
+        promptContext,
+        pluginId,
+        ...recording
+      } = parsed.data;
       entries.set(recording.id, {
         recording: {
           ...recording,
@@ -119,6 +156,7 @@ function hydrate(key: string): void {
         retryController: null,
         status: "failed",
         errorMessage: null,
+        pluginId: pluginId ?? null,
       });
       restored = true;
     }
@@ -156,23 +194,12 @@ export function saveVoiceRecording(
     retryController: null,
     status: "transcribing",
     errorMessage: null,
+    pluginId: null,
   });
   notify(saved.key);
   if (options.persist) {
-    void enqueueDatabaseTask(async (store) => {
-      if (!entries.has(saved.id)) return;
-      const stored: StoredRecording = {
-        id: saved.id,
-        key: saved.key,
-        audio: await saved.file.arrayBuffer(),
-        mimeType: saved.file.type,
-        fileName: saved.file.name,
-        promptContext: saved.promptContext ?? null,
-        delivery: saved.delivery,
-        createdAt: saved.createdAt,
-      };
-      await set([saved.key, saved.id], stored, store);
-    });
+    const entry = entries.get(saved.id);
+    if (entry) persistRecording(entry);
   }
   return saved;
 }
@@ -201,12 +228,18 @@ export function finishVoiceRecordingRetry(
   return true;
 }
 
-export function failVoiceRecording(id: string, errorMessage: string): void {
+export function failVoiceRecording(
+  id: string,
+  errorMessage: string,
+  pluginId: string | null,
+): void {
   const entry = entries.get(id);
   if (!entry) return;
   entry.status = "failed";
   entry.errorMessage = errorMessage;
+  entry.pluginId = pluginId;
   notify(entry.recording.key);
+  persistRecording(entry);
 }
 
 export function deleteVoiceRecording(id: string): Promise<void> {

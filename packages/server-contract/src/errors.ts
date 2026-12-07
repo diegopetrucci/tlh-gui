@@ -121,6 +121,20 @@ export const dispatchHookErrorDetailsSchema = z.object({
   pluginId: pluginIdSchema,
 });
 
+/** The plugin whose AI service could not run the task. Sent with
+ *  `not_configured` when the selected service is not loaded or not ready (and,
+ *  for automatic selection, the not-ready voice service whose message is the
+ *  one returned: the on-device dictation plugin when it is one of them, else
+ *  the first one the server would try), so the client can send the user to
+ *  that plugin's settings page. Omitted when no single plugin applies, such as
+ *  when the task is turned off. */
+export const aiServiceNotReadyErrorDetailsSchema = z.object({
+  pluginId: pluginIdSchema,
+});
+export type AiServiceNotReadyErrorDetails = z.infer<
+  typeof aiServiceNotReadyErrorDetailsSchema
+>;
+
 export const environmentNotReadyApiErrorSchema = apiErrorSchema.extend({
   code: z.literal("environment_not_ready"),
   details: environmentNotReadyErrorDetailsSchema,

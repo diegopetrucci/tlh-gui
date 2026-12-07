@@ -3,12 +3,68 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { TooltipProvider } from "@bb/shared-ui/tooltip";
 import { afterEach, expect, it, vi } from "vitest";
+import {
+  noteVoiceSetupStartAnchor,
+  takeVoiceSetupStartAnchor,
+} from "@/lib/voice-setup-anchor";
 import { VoiceInputButton } from "./VoiceInputButton";
 import { settleLazyModules } from "@/test/lazy-modules";
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  noteVoiceSetupStartAnchor(null);
+});
+
+it("remembers the microphone that was pressed", () => {
+  const record = vi.fn();
+  render(
+    <TooltipProvider>
+      <VoiceInputButton
+        warning={null}
+        aria-label="Start voice input"
+        onClick={record}
+      >
+        First
+      </VoiceInputButton>
+      <VoiceInputButton
+        warning={null}
+        aria-label="Start voice input"
+        onClick={record}
+      >
+        Second
+      </VoiceInputButton>
+    </TooltipProvider>,
+  );
+  const [first] = screen.getAllByRole("button", { name: "Start voice input" });
+  fireEvent.click(first!);
+
+  expect(record).toHaveBeenCalledOnce();
+  expect(takeVoiceSetupStartAnchor()).toBe(first);
+});
+
+it("leaves no anchor behind when the press opens the microphone preferences", async () => {
+  const record = vi.fn();
+  render(
+    <TooltipProvider>
+      <VoiceInputButton
+        warning="Microphone unavailable"
+        aria-label="Start voice input"
+        onClick={record}
+      >
+        Mic
+      </VoiceInputButton>
+    </TooltipProvider>,
+  );
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Microphone warning: open voice preferences",
+    }),
+  );
+  await screen.findByRole("dialog", { name: "Voice preferences" });
+
+  expect(record).not.toHaveBeenCalled();
+  expect(takeVoiceSetupStartAnchor()).toBeNull();
 });
 
 it.each(["warning", "context menu", "keyboard"])(

@@ -18,6 +18,7 @@ const UNPREFIXED_BUNDLED_PLUGIN_IDS = [
   "browser-automation",
   "concurrency-limit",
   "custom-instructions",
+  "dictation",
   "drafts",
   "environment-git-worktree",
   "environment-modal-sandbox",

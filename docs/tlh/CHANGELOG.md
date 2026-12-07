@@ -2,6 +2,12 @@
 
 ## Unreleased (tlh-gui)
 
+### On-device dictation
+
+- Voice input can now transcribe on your Mac with a bundled plugin, so dictation works without a provider that offers it: Whisper large-v3-turbo runs through whisper.cpp with the Metal backend, audio never leaves the machine, and nothing about the audio, the prompt or the transcript is logged. It needs a one-time download of about 575 MB of models, from Settings > Plugins > On-device dictation, the command palette, or `bb dictation download`; `bb dictation status` reports whether it can transcribe yet and `bb dictation remove` deletes the models. The download resumes after an interruption and both files are checked against pinned SHA-256 digests before use.
+- Automatic now falls back to dictation instead of being pinned to it: a provider that is signed in and can transcribe is used first and the mic records with no prompt, dictation transcribes when nothing else is ready, and choosing a voice service yourself still wins. Pressing the mic while no service is ready offers the dictation download instead of recording audio nothing can transcribe, and a recording that fails because no service could run now offers Open settings for the plugin that blocks it.
+- Dictation needs macOS on Apple silicon through the tlh desktop app, which ships the `whisper-cli` helper; elsewhere the plugin says so and is not offered. Its vocabulary setting, with a small default list, corrects the words and names you dictate most.
+
 ### Provider usage
 
 - The Usage card and the usage page under bb settings now show TLH subscription usage: a Claude row and a ChatGPT row per machine and TLH flavor, with plan, windows and reset times, and `bb settings usage --json` lists the same accounts. This needs a TLH release that includes `tlh usage`; with an older TLH the Usage card shows its generic error and only `bb settings usage --json` reports "Update TLH to see usage.", and an issuer you have not logged in to TLH is left out. bb only runs `tlh usage --json`: it never reads TLH's login files or refreshes its tokens, so a usage read cannot log you out or renew a session. Only when TLH reported no subscription logins at all may a later login need an app restart before its row appears in the card.
