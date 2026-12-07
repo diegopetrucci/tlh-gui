@@ -172,6 +172,9 @@ export interface PushSender {
   onInteractionPending(
     payload: PluginThreadEventPayloads["interaction.pending"],
   ): void;
+  onThreadActive(payload: PluginThreadEventPayloads["thread.active"]): void;
+  onThreadCreated(payload: PluginThreadEventPayloads["thread.created"]): void;
+  onThreadDeleted(payload: PluginThreadEventPayloads["thread.deleted"]): void;
   onThreadFailed(payload: PluginThreadEventPayloads["thread.failed"]): void;
   onThreadIdle(payload: PluginThreadEventPayloads["thread.idle"]): void;
   onThreadRead(
@@ -273,6 +276,7 @@ export function createPushSender(args: CreatePushSenderArgs): PushSender {
   } = args;
   const fetchImpl = args.fetch ?? undiciFetch;
   const pending = new Map<string, PendingThreadPush>();
+  const lastSeenAttentionByThread = new Map<string, number>();
   const inFlight = new Set<Promise<void>>();
   let dispatcher: EnvHttpProxyAgent | null = null;
   let lastNetworkWarningAt = Number.NEGATIVE_INFINITY;
@@ -299,6 +303,19 @@ export function createPushSender(args: CreatePushSenderArgs): PushSender {
     if (!entry) return;
     clearTimeout(entry.timer);
     pending.delete(threadId);
+  }
+
+  function finishedTurnRaisedAttention(thread: ThreadResponse): boolean {
+    if (thread.parentThreadId !== null) return true;
+    const lastSeenAttention = lastSeenAttentionByThread.get(thread.id);
+    if (lastSeenAttention === undefined) {
+      return (thread.lastReadAt ?? 0) < thread.latestAttentionAt;
+    }
+    return thread.latestAttentionAt > lastSeenAttention;
+  }
+
+  function rememberSeenAttention(thread: ThreadResponse): void {
+    lastSeenAttentionByThread.set(thread.id, thread.latestAttentionAt);
   }
 
   function schedule(
@@ -658,11 +675,23 @@ export function createPushSender(args: CreatePushSenderArgs): PushSender {
         describePendingInteraction(payload.interaction),
       );
     },
+    onThreadActive({ thread }) {
+      rememberSeenAttention(thread);
+    },
+    onThreadCreated({ thread }) {
+      rememberSeenAttention(thread);
+    },
+    onThreadDeleted({ thread }) {
+      lastSeenAttentionByThread.delete(thread.id);
+    },
     onThreadFailed({ thread, error }) {
+      rememberSeenAttention(thread);
       schedule(thread.id, "thread-error", firstLine(error ?? ""));
     },
     onThreadIdle({ thread, lastAssistantText }) {
-      if (thread.visibility !== "visible") return;
+      const finishedTurn = finishedTurnRaisedAttention(thread);
+      rememberSeenAttention(thread);
+      if (thread.visibility !== "visible" || !finishedTurn) return;
       schedule(thread.id, "turn-finished", lastAssistantText ?? "");
     },
     onThreadRead({ thread }) {
@@ -687,6 +716,7 @@ export function createPushSender(args: CreatePushSenderArgs): PushSender {
       if (!running) return;
       running = false;
       for (const threadId of [...pending.keys()]) cancel(threadId);
+      lastSeenAttentionByThread.clear();
       await settle();
       const activeDispatcher = dispatcher;
       dispatcher = null;
