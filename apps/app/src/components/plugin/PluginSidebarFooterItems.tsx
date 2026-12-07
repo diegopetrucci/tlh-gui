@@ -189,6 +189,7 @@ export interface BuiltinFooterAction {
   id: BuiltinFooterId;
   onActivate(): void;
   href?: string;
+  disabled?: boolean;
   ariaLabel?: string;
   ariaKeyShortcuts?: string;
 }
@@ -261,7 +262,8 @@ export function PluginSidebarFooterItems({
 
   function activate(item: FooterItem) {
     if (item.kind === "builtin") {
-      builtInActions.find((action) => action.id === item.id)?.onActivate();
+      const action = builtInActions.find((entry) => entry.id === item.id);
+      if (action?.disabled !== true) action?.onActivate();
       return;
     }
     const slot = item.slot;
@@ -322,6 +324,7 @@ export function PluginSidebarFooterItems({
                           : `sidebar-footer-${item.id}`
                       }
                       aria-label={label}
+                      disabled={builtin?.disabled}
                       aria-keyshortcuts={builtin?.ariaKeyShortcuts}
                       tooltip={{ children: label, hidden: false, side: "top" }}
                       className={cn(
@@ -401,6 +404,11 @@ export function PluginSidebarFooterItems({
                 {hidden.map((item) => (
                   <DropdownMenuItem
                     key={item.key}
+                    disabled={
+                      item.kind === "builtin" &&
+                      builtInActions.find((action) => action.id === item.id)
+                        ?.disabled === true
+                    }
                     onSelect={() => activate(item)}
                   >
                     <FooterItemIcon item={item} />

@@ -49,6 +49,7 @@ import {
   useIsAppCommandModifierHeld,
   useIndexedAppCommandHandlers,
 } from "@/components/commands/AppCommandProvider";
+import { useQuickCreateProjectController } from "@/hooks/useQuickCreateProject";
 import { useRouteState } from "@/hooks/useRouteState";
 import { SidebarNavigationModelProvider } from "./SidebarNavigationModel";
 import { SIDEBAR_FOOTER_MORE_ID } from "./sidebarFooterPreferences";
@@ -112,6 +113,11 @@ export function AppSidebar({
   const { threadId: activeThreadId } = useRouteState();
   const navigate = useNavigate();
   const closeOnMobile = useCloseMobileSidebar();
+  const {
+    isAvailable: isQuickCreateAvailable,
+    isCreating: isQuickCreating,
+    openCreateDialog: openCreateProjectDialog,
+  } = useQuickCreateProjectController();
   const { isCompactViewport, open, openMobile } = useSidebar();
   const isThreadListVisible =
     !isBodyHidden && (isCompactViewport ? openMobile : open);
@@ -313,6 +319,14 @@ export function AppSidebar({
                   },
                 ]
               : []),
+            {
+              id: "new-project",
+              disabled: !isQuickCreateAvailable || isQuickCreating,
+              onActivate: () => {
+                closeOnMobile();
+                openCreateProjectDialog();
+              },
+            },
             {
               id: "mobile",
               href: "/settings/mobile",

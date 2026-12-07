@@ -976,7 +976,8 @@ list|get|set|reset` or `sdk.system.uiPreferences` (see
 | `infoPanel.collapsedSections` | Collapsed thread Info panel sections (`commits`, `uncommittedChanges`, `childThreads`, `forks`, `threadStorage`, or `<pluginId>/<sectionId>`)             |
 
 A legacy `__builtin__` thread list selection resolves to the bundled plugin.
-Footer IDs are `builtin:settings` (top list layout only), `builtin:mobile`,
+Footer IDs are `builtin:settings` (top list layout only), `builtin:new-project`,
+`builtin:mobile`,
 `builtin:report-bug`, and
 `plugin:<encoded pluginId>/<encoded registrationId>`; unknown and
 disabled-plugin IDs are retained, and new actions default to visible. The
