@@ -8,6 +8,10 @@
 - On the usage page, a row for a machine is now titled with the account it belongs to (Claude, ChatGPT) and shows the account email beneath it.
 - The usage button still starts in the sidebar footer's More menu; move it back to the footer row with Settings > Appearance > Sidebar footer. Add `--machine <id-or-name>` to `bb settings usage` to read another machine.
 
+### Developer toolchain
+
+- The repository now pins Node 22.23.4 and pnpm 9.15.0 in a root `mise.toml`, the versions `.nvmrc` and `packageManager` already require, so `pnpm install` runs in new worktrees on machines where mise shims lead `PATH`. It stays tools-only on purpose: other sections such as `[settings]` or `[env]` make mise ask for trust in every directory, and each worktree is a new directory. mise's paranoid trust mode still asks before it uses the file in a fresh clone or worktree (`mise trust`). `node scripts/tlh/check-mise-toolchain.mjs`, run by tlh CI, fails when the pins drift from `.nvmrc` and `packageManager`.
+
 ## 0.1.0
 
 First public tlh desktop release, based on bb 0.50.1 (macOS Apple Silicon, signed and notarized).
