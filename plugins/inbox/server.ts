@@ -180,6 +180,10 @@ export function createInboxPlugin(options: InboxPluginOptions = {}) {
     let intakeTimer: ReturnType<typeof setTimeout> | undefined;
     let summaryTimer: ReturnType<typeof setTimeout> | undefined;
     let flushChain: Promise<unknown> = Promise.resolve();
+    const liveReads = new Map<string, number>();
+    function liveReadCount(threadId: string): number {
+      return liveReads.get(threadId) ?? 0;
+    }
     let draining = false;
     let setupReported = false;
     let degradedFlag = false;
@@ -342,7 +346,7 @@ export function createInboxPlugin(options: InboxPluginOptions = {}) {
           }
           thread = await bb.sdk.threads.get({ threadId: intake.threadId });
           if (!alive()) return;
-          if (!isPrimary(thread)) {
+          if (thread.archivedAt !== null || thread.deletedAt !== null) {
             store.dropPending(intake.threadId, intake.revision);
             return;
           }
@@ -637,6 +641,7 @@ export function createInboxPlugin(options: InboxPluginOptions = {}) {
     );
     bb.events.on("experimental_thread.read", ({ thread }) => {
       if (!alive()) return;
+      liveReads.set(thread.id, liveReadCount(thread.id) + 1);
       const readAt = thread.lastReadAt ?? 0;
       const waiting = store.pending(thread.id);
       if (
@@ -722,6 +727,7 @@ export function createInboxPlugin(options: InboxPluginOptions = {}) {
         if (store.removeItem(item.threadId, item.revision, null)) publish();
         return;
       }
+      const readsBefore = liveReadCount(item.threadId);
       try {
         thread = await bb.sdk.threads.get({ threadId: item.threadId });
       } catch (error) {
@@ -734,7 +740,8 @@ export function createInboxPlugin(options: InboxPluginOptions = {}) {
       const changed =
         lastReadAt >= item.attentionAt
           ? store.markRead(item.threadId, lastReadAt)
-          : store.markUnread(item.threadId, lastReadAt);
+          : readsBefore === liveReadCount(item.threadId) &&
+            store.markUnread(item.threadId, lastReadAt);
       if (changed) publish();
     }
 
@@ -762,6 +769,7 @@ export function createInboxPlugin(options: InboxPluginOptions = {}) {
         store.dropPending(row.threadId, row.revision);
         return;
       }
+      const readsBefore = liveReadCount(row.threadId);
       try {
         thread = await bb.sdk.threads.get({ threadId: row.threadId });
       } catch (error) {
@@ -770,7 +778,10 @@ export function createInboxPlugin(options: InboxPluginOptions = {}) {
         return;
       }
       if (!alive()) return;
-      if ((thread.lastReadAt ?? 0) < row.attentionAt) {
+      if (
+        (thread.lastReadAt ?? 0) < row.attentionAt &&
+        readsBefore === liveReadCount(row.threadId)
+      ) {
         store.markPendingUnread(row.threadId, thread.lastReadAt ?? 0);
       }
     }

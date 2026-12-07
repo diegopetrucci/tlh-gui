@@ -4073,9 +4073,11 @@ should replace it, and a second consumer.
 `experimental_thread.unread` delivers `{ thread }` after a thread's read state
 changes and it is now unread (`(lastReadAt ?? 0) < latestAttentionAt`), for
 example when a client marks it unread. It is the sibling of
-`experimental_thread.read`: per `read-state-changed` thread change, core emits
-exactly one of the two, decided from database state at emit time, through the
-same hub path. First consumer: `bb--inbox`, which marks the thread's item
+`experimental_thread.read`: per `read-state-changed` thread change, core runs
+one deferred builder that reads the thread when it runs and emits `read` or
+`unread` from that state, through the same hub path. In rare races one change
+can deliver neither or both, but every later read-state change delivers its own
+event, so subscribers converge on the final state. First consumer: `bb--inbox`, which marks the thread's item
 unread again.
 
 Docs: `backend-sdk.md`, `backend-events.md`.

@@ -1495,6 +1495,64 @@ describe("guarded writes under paused SDK calls", () => {
     ]);
   });
 
+  it.each([
+    ["hidden", { visibility: "hidden" as const }],
+    ["reparented", { parentThreadId: "other" }],
+  ])(
+    "still commits a question whose source was %s during the interaction lookup",
+    async (_label, change) => {
+      const s = await setup();
+      const asked = question("t1", "q-1");
+      s.interactions.set("t1", [asked]);
+      await s.fake.harness.emitThreadEvent("interaction.pending", {
+        thread: s.seed({ status: "active", lastReadAt: T0 + 1 }),
+        interaction: asked,
+      });
+      const paused = s.hold("interactions.list");
+      await s.elapse(GRACE_MS + 1);
+      await paused.reached;
+      s.seed({ status: "active", lastReadAt: T0 + 1, ...change });
+      await s.fake.harness.emitThreadEvent("experimental_thread.unread", {
+        thread: s.seed({ status: "active", lastReadAt: null, ...change }),
+      });
+      paused.release();
+      await settle();
+      expect(await s.list()).toMatchObject([
+        { threadId: "t1", kind: "needs-input", read: false },
+      ]);
+    },
+  );
+
+  it("does not revert a live read handled during the startup threads.get", async () => {
+    const s = await setup();
+    s.turnRequests.set("t1", [turnRequest(3, { initiator: "user" })]);
+    await s.idle(s.seed());
+    await s.elapse(GRACE_MS + 1);
+    await s.fake.harness.emitThreadEvent("experimental_thread.read", {
+      thread: s.seed({ lastReadAt: T0 }),
+    });
+    expect(await s.list()).toMatchObject([{ read: true }]);
+    s.seed({ lastReadAt: null });
+
+    const midway = s.hold("events.list");
+    const restarted = await s.reload();
+    await vi.advanceTimersByTimeAsync(0);
+    await midway.reached;
+    const finalGet = s.hold("threads.get");
+    midway.release();
+    await finalGet.reached;
+    await restarted.harness.emitThreadEvent("experimental_thread.read", {
+      thread: s.seed({ lastReadAt: T0 + 1 }),
+    });
+    finalGet.release();
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(0);
+    const result = (await restarted.harness.callRpc("listItems", null)) as {
+      items: InboxItem[];
+    };
+    expect(result.items).toMatchObject([{ threadId: "t1", read: true }]);
+  });
+
   it("does not commit an idle intake that was read while the thread lookup was paused", async () => {
     const s = await setup();
     await s.idle(s.seed());
