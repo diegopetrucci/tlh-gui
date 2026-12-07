@@ -131,6 +131,7 @@ import { ThreadContextCardRow } from "@/components/plugin/ThreadContextCardRow";
 import { useThreadContextKind } from "@/components/plugin/PluginThreadContextCard";
 import { useTabVisible } from "@/components/secondary-panel/tab-visibility";
 import { useServerChoices } from "@/hooks/useServerChoices";
+import { useRevealProjectInFinder } from "@/hooks/useRevealProjectInFinder";
 import { ThreadRowMetadata } from "@/components/plugin/ThreadRowMetadata";
 
 function PluginInfoListRow({
@@ -228,6 +229,7 @@ export const pluginSdkAppImplementation = {
   experimental_useSidebarThreadActions: useSidebarThreadActions,
   experimental_useThreadActions: useThreadActionEntries,
   experimental_useArchiveEnvironmentThreads: useArchiveEnvironmentThreads,
+  experimental_useRevealProjectInFinder: useRevealProjectInFinder,
   experimental_useThreadActionRegistrations: useThreadActionRegistrationInfos,
   experimental_ThreadActionsMenu: ThreadActionsMenu,
   experimental_ThreadActionsContextMenu: ThreadActionsContextMenu,

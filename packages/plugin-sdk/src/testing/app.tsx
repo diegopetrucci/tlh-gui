@@ -375,6 +375,8 @@ interface SlotEnv {
   sidebarNavigation: ExperimentalSidebarNavigationState;
   sidebarNavigationCalls: SidebarNavigationCall[];
   environmentArchiveCalls: string[];
+  projectFinderReveals: string[];
+  revealableProjectIds: ReadonlySet<string>;
   threadActions: TestThreadActionsResolver;
   threadBulkActions: TestThreadBulkActionsResolver;
   threadActionRegistrations: readonly PluginThreadActionRegistrationInfo[];
@@ -1961,6 +1963,21 @@ const testPluginSdkApp = {
       [calls],
     );
   },
+  experimental_useRevealProjectInFinder(
+    projectId: string,
+  ): (() => Promise<void>) | null {
+    const env = useSlotEnv("experimental_useRevealProjectInFinder");
+    const isRevealable = env.revealableProjectIds.has(projectId);
+    return useMemo(
+      () =>
+        isRevealable
+          ? async () => {
+              env.projectFinderReveals.push(projectId);
+            }
+          : null,
+      [env, isRevealable, projectId],
+    );
+  },
   experimental_useThreadActionRegistrations(): readonly PluginThreadActionRegistrationInfo[] {
     return useSlotEnv("experimental_useThreadActionRegistrations")
       .threadActionRegistrations;
@@ -2492,6 +2509,13 @@ export interface RenderSlotOptions<
     isShortcutModifierHeld?: boolean;
   };
   /**
+   * Project ids whose `experimental_useRevealProjectInFinder()` returns a
+   * reveal function; every other project reports null, as one without a local
+   * path on this machine or without a Finder target does. Reveals are
+   * recorded in `inspection.experimental_projectFinderReveals`.
+   */
+  revealableProjectIds?: readonly string[];
+  /**
    * What `experimental_useThreadActions()` reports for a thread, in menu
    * order. Omitted → an empty list.
    */
@@ -2621,6 +2645,11 @@ export interface RenderedSlotInspectionState {
    * call, in order.
    */
   readonly experimental_environmentArchiveCalls: string[];
+  /**
+   * The project id of every `experimental_useRevealProjectInFinder()` reveal,
+   * in order.
+   */
+  readonly experimental_projectFinderReveals: string[];
   /** Every `useSdk()` call, in order, as `"<area>.<method>"`. */
   readonly sdkCalls: SdkCall[];
   /** Every `experimental_copyToClipboard()` write, in order. */
@@ -3027,6 +3056,10 @@ export function renderSlot<
     },
   };
   const environmentArchiveCalls: string[] = [];
+  const projectFinderReveals: string[] = [];
+  const revealableProjectIds: ReadonlySet<string> = new Set(
+    options.revealableProjectIds ?? [],
+  );
   const sidebarDraftThreadIds: ReadonlySet<string> = new Set(
     options.sidebarDraftThreadIds ?? [],
   );
@@ -3467,6 +3500,8 @@ export function renderSlot<
     sidebarNavigation,
     sidebarNavigationCalls,
     environmentArchiveCalls,
+    projectFinderReveals,
+    revealableProjectIds,
     threadActions: options.threadActions ?? NO_THREAD_ACTIONS,
     threadBulkActions: options.threadBulkActions ?? NO_THREAD_BULK_ACTIONS,
     threadActionRegistrations:
@@ -3610,6 +3645,7 @@ export function renderSlot<
     sidebarActionCalls,
     sidebarNavigationCalls,
     experimental_environmentArchiveCalls: environmentArchiveCalls,
+    experimental_projectFinderReveals: projectFinderReveals,
     sdkCalls,
     experimental_clipboardWrites,
     composer: composerLog,
@@ -3631,6 +3667,7 @@ export function renderSlot<
       sidebarActionCalls,
       sidebarNavigationCalls,
       experimental_environmentArchiveCalls: environmentArchiveCalls,
+      experimental_projectFinderReveals: projectFinderReveals,
       sdkCalls,
       experimental_clipboardWrites,
       composer: composerLog,

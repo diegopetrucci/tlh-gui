@@ -5869,6 +5869,18 @@ export interface PluginSdkApp {
     environmentId: string,
   ) => Promise<void>;
   /**
+   * Reveal a project's local checkout in the host's file manager, as bb's own
+   * project menu does: opens the project's path here with the directory
+   * target id `finder`, without changing the user's preferred Open-in
+   * target. Returns null when the project has no local path on this machine
+   * or the host daemon lists no Finder target, so a menu can hide the entry.
+   * Failures show bb's open-failure toast. Experimental: see
+   * docs/api_to_audit.md.
+   */
+  experimental_useRevealProjectInFinder(
+    projectId: string,
+  ): (() => Promise<void>) | null;
+  /**
    * Every `"menu"` thread action for one thread, in menu order (see
    * {@link PluginThreadAction} for grouping): bb's own registrations first,
    * then plugins' in registration order. Registrations' `useData` hooks run

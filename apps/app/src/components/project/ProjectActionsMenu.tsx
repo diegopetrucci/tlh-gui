@@ -19,6 +19,7 @@ import { usePathPickerHost } from "@/hooks/useLocalPathPicker";
 import { getSettingsProjectRoutePath } from "@/lib/route-paths";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { useProjectActions } from "./ProjectActionsProvider";
+import { LazyProjectRevealInFinderMenuItem } from "./LazyProjectRevealInFinderMenuItem";
 
 interface ProjectActionsMenuBaseProps {
   project: ProjectResponse;
@@ -76,6 +77,10 @@ export function ProjectActionsMenuItems({
       >
         Rename
       </ActionMenuItem>
+      <LazyProjectRevealInFinderMenuItem
+        projectId={project.id}
+        surface={surface}
+      />
       {showAddLocalPath ? (
         <ActionMenuItem
           surface={surface}

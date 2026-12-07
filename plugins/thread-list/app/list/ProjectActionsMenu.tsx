@@ -7,6 +7,7 @@ import {
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
 import { ActionMenuItem, ActionMenuSeparator } from "@/components/ui/action-menu-items";
 import { CompactLongPressMenu } from "@/components/ui/compact-long-press-menu";
+import { experimental_useRevealProjectInFinder } from "@get-bb/plugin-sdk/app";
 import type { SidebarProject } from "../model/use-sidebar-data.js";
 
 export type ProjectActionsMenuSurface = "context" | "dropdown";
@@ -40,6 +41,9 @@ export function ProjectActionsMenuItems({
   onRemove,
   extraActions,
 }: ProjectActionsMenuItemsProps) {
+  const revealProjectInFinder = experimental_useRevealProjectInFinder(
+    project.id,
+  );
   return (
     <>
       <ActionMenuItem surface={surface} icon="Settings" href={project.settingsHref}>
@@ -48,6 +52,17 @@ export function ProjectActionsMenuItems({
       <ActionMenuItem surface={surface} icon="Edit" onSelect={onRename}>
         Rename
       </ActionMenuItem>
+      {revealProjectInFinder ? (
+        <ActionMenuItem
+          surface={surface}
+          icon="FolderOpen"
+          onSelect={() => {
+            void revealProjectInFinder();
+          }}
+        >
+          Show in Finder
+        </ActionMenuItem>
+      ) : null}
       {extraActions?.(surface)}
       <ActionMenuSeparator surface={surface} />
       <ActionMenuItem

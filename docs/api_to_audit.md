@@ -3616,6 +3616,39 @@ Docs: `frontend-registration.md`.
    archived threads, split panes, navigation during the Undo window, and
    failure rollback across sidebar organization modes.
 
+## `experimental_useRevealProjectInFinder` (`@get-bb/plugin-sdk/app`)
+
+Returns `() => Promise<void>` for a project bb can reveal on this machine, or
+null. A project is revealable when the sidebar snapshot is live rather than
+the cached bootstrap placeholder, it has a local path source on the path
+picker's host and the host daemon lists a directory open target with id
+`finder`; revealing runs that target for the project's path without changing
+the user's preferred Open-in target, and failures show bb's own open-failure
+toast. The test harness returns a function for `revealableProjectIds` and
+records each reveal in `inspection.experimental_projectFinderReveals`.
+
+**Core callers.** `useRevealProjectInFinder` in bb's app is the only
+implementation of the reveal. Core's `ProjectRevealInFinderMenuItem` calls that
+hook directly, and `ProjectActionsMenu` loads that item in the project page
+header behind a split so the local open-target hooks stay off the boot payload.
+The thread-list plugin renders its own "Show in Finder" item in the sidebar
+project menu and calls this export, which the app wires to the same core hook,
+so the two menus share the reveal, not the menu item.
+
+Docs: `frontend-registration.md`.
+
+**Audit before stabilizing.**
+
+1. **Scope.** A per-flow hook was the smallest honest path. If plugins need
+   other open-in actions (the preferred target, editors, terminals), decide
+   whether they become one bound-SDK surface instead of one hook each.
+2. **Host coverage.** Only the `finder` target is exposed. Decide whether
+   other file managers should stand in, and whether the item should exist in
+   a browser-only bb where no local daemon is reachable.
+3. **Availability.** Visibility depends on the daemon's target list, which
+   arrives asynchronously. Verify the item appears on the first menu open
+   after launch and disappears when the local daemon goes away.
+
 ## `app.slots.experimental_browserToolbarAction` (`@get-bb/plugin-sdk/app`)
 
 Renders a plugin component beside the address bar in each Browser tab. It

@@ -285,6 +285,9 @@ export const experimental_useThreadActions = runtimeFunction(
 export const experimental_useArchiveEnvironmentThreads = runtimeFunction(
   "experimental_useArchiveEnvironmentThreads",
 );
+export const experimental_useRevealProjectInFinder = runtimeFunction(
+  "experimental_useRevealProjectInFinder",
+);
 export const experimental_useThreadActionRegistrations = runtimeFunction(
   "experimental_useThreadActionRegistrations",
 );

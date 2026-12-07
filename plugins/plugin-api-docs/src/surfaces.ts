@@ -170,6 +170,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "PluginSidebarThread",
           "PluginSidebarSection",
           "experimental_useArchiveEnvironmentThreads",
+          "experimental_useRevealProjectInFinder",
           "BbNavigate.toThread",
           "BbNavigate.toCompose",
           "experimental_useSidebarThreadSplit",
