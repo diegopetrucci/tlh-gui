@@ -98,6 +98,33 @@ function FooterHarness({
   );
 }
 
+function BuiltInFooterHarness({
+  onNewProject = vi.fn(),
+  newProjectDisabled = false,
+}: {
+  onNewProject?: () => void;
+  newProjectDisabled?: boolean;
+}) {
+  return (
+    <SidebarMenu>
+      <PluginSidebarFooterItems
+        onCustomize={vi.fn()}
+        activeDisclosureKey={null}
+        onDisclosureCommand={vi.fn()}
+        builtInActions={[
+          {
+            id: "new-project",
+            onActivate: onNewProject,
+            disabled: newProjectDisabled,
+          },
+          { id: "mobile", onActivate: vi.fn() },
+          { id: "report-bug", onActivate: vi.fn() },
+        ]}
+      />
+    </SidebarMenu>
+  );
+}
+
 function UsageDisclosure({ dismiss }: { dismiss(): void }) {
   return (
     <div>
@@ -136,7 +163,7 @@ describe("PluginSidebarFooterItems", () => {
     );
     const store = createStore();
     store.set(sidebarFooterHiddenAtom, ["plugin:unloaded/action"]);
-    store.set(sidebarFooterCapacityAtom, 5);
+    store.set(sidebarFooterCapacityAtom, 6);
     renderWithProviders(<SidebarFooterCustomize onDone={() => {}} />, store);
     const footerIcons = () =>
       Array.from(
@@ -144,6 +171,7 @@ describe("PluginSidebarFooterItems", () => {
         (element) => element.dataset.footerIcon,
       );
     expect(footerIcons()).toEqual([
+      "builtin:new-project",
       "builtin:mobile",
       "plugin:example/one",
       "plugin:example/two",
@@ -151,7 +179,7 @@ describe("PluginSidebarFooterItems", () => {
       "plugin:example/four",
     ]);
     expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "Remove Mobile apps from footer" }),
+      screen.getByRole("button", { name: "Remove New project from footer" }),
     );
     expect(
       screen.getByRole("button", { name: "Add Report a bug to footer" }),
@@ -166,6 +194,7 @@ describe("PluginSidebarFooterItems", () => {
       "plugin:example/two",
     ]);
     expect(footerIcons()).toEqual([
+      "builtin:new-project",
       "builtin:mobile",
       "plugin:example/one",
       "plugin:example/three",
@@ -176,6 +205,7 @@ describe("PluginSidebarFooterItems", () => {
       screen.getByRole("button", { name: "Add Action two to footer" }),
     );
     expect(footerIcons()).toEqual([
+      "builtin:new-project",
       "builtin:mobile",
       "plugin:example/one",
       "plugin:example/three",
@@ -186,12 +216,13 @@ describe("PluginSidebarFooterItems", () => {
       screen.getByRole("button", { name: "Add Report a bug to footer" }),
     ).toHaveProperty("disabled", true);
 
-    act(() => store.set(sidebarFooterCapacityAtom, 6));
-    expect(footerIcons()).toHaveLength(5);
+    act(() => store.set(sidebarFooterCapacityAtom, 7));
+    expect(footerIcons()).toHaveLength(6);
     fireEvent.click(
       screen.getByRole("button", { name: "Add Report a bug to footer" }),
     );
     expect(footerIcons()).toEqual([
+      "builtin:new-project",
       "builtin:mobile",
       "plugin:example/one",
       "plugin:example/three",
@@ -202,6 +233,86 @@ describe("PluginSidebarFooterItems", () => {
     expect(store.get(sidebarFooterHiddenAtom)).toEqual([
       "plugin:unloaded/action",
     ]);
+  });
+
+  it("places New project before Mobile apps by default", () => {
+    const view = renderWithProviders(<BuiltInFooterHarness />);
+
+    expect(
+      [...view.container.querySelectorAll("[data-footer-item]")].map((item) =>
+        item.getAttribute("data-footer-item"),
+      ),
+    ).toEqual(["builtin:new-project", "builtin:mobile", "builtin:report-bug"]);
+  });
+
+  it("appends New project after the items of a saved order that predates it", () => {
+    const store = createStore();
+    store.set(sidebarFooterOrderAtom, ["builtin:report-bug", "builtin:mobile"]);
+    const view = renderWithProviders(<BuiltInFooterHarness />, store);
+
+    expect(
+      [...view.container.querySelectorAll("[data-footer-item]")].map((item) =>
+        item.getAttribute("data-footer-item"),
+      ),
+    ).toEqual(["builtin:report-bug", "builtin:mobile", "builtin:new-project"]);
+  });
+
+  it("puts New project in More for a full saved order and runs it from there", async () => {
+    const onNewProject = vi.fn();
+    const store = createStore();
+    store.set(sidebarFooterOrderAtom, ["builtin:report-bug", "builtin:mobile"]);
+    store.set(sidebarFooterCapacityAtom, 2);
+    const view = renderWithProviders(
+      <BuiltInFooterHarness onNewProject={onNewProject} />,
+      store,
+    );
+
+    expect(
+      view.container.querySelector('[data-footer-item="builtin:new-project"]'),
+    ).toBeNull();
+    fireEvent.pointerDown(
+      screen.getByRole("button", { name: "More footer actions" }),
+      { button: 0, ctrlKey: false, pointerType: "mouse" },
+    );
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "New project" }),
+    );
+
+    expect(onNewProject).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not run a disabled New project action from the footer or More", async () => {
+    const onNewProject = vi.fn();
+    const store = createStore();
+    renderWithProviders(
+      <BuiltInFooterHarness onNewProject={onNewProject} newProjectDisabled />,
+      store,
+    );
+
+    const button = screen.getByRole("button", { name: "New project" });
+    expect(button).toHaveProperty("disabled", true);
+    fireEvent.click(button);
+    cleanup();
+
+    const fullStore = createStore();
+    fullStore.set(sidebarFooterOrderAtom, [
+      "builtin:report-bug",
+      "builtin:mobile",
+    ]);
+    fullStore.set(sidebarFooterCapacityAtom, 2);
+    renderWithProviders(
+      <BuiltInFooterHarness onNewProject={onNewProject} newProjectDisabled />,
+      fullStore,
+    );
+    fireEvent.pointerDown(
+      screen.getByRole("button", { name: "More footer actions" }),
+      { button: 0, ctrlKey: false, pointerType: "mouse" },
+    );
+    const item = await screen.findByRole("menuitem", { name: "New project" });
+    expect(item.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(item);
+
+    expect(onNewProject).not.toHaveBeenCalled();
   });
 
   it("hides the whole footer from More and shows it again", async () => {
@@ -236,6 +347,7 @@ describe("PluginSidebarFooterItems", () => {
     );
     expect(store.get(sidebarFooterHiddenAtom)).toEqual([
       "plugin:unloaded/action",
+      "builtin:new-project",
       "builtin:mobile",
       "plugin:example/action",
       "builtin:report-bug",

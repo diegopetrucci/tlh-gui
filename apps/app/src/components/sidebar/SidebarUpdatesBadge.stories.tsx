@@ -29,6 +29,7 @@ import { Button } from "@bb/shared-ui/button";
 import { MachinesSettingsSection } from "@/components/settings/MachinesSettingsSection";
 import { UpdatesSettingsSection } from "@/components/settings/UpdatesSettingsSection";
 import { SettingsStoryChrome } from "../../../.ladle/story-settings-chrome";
+import { QuickCreateProjectProvider } from "@/hooks/useQuickCreateProject";
 import { AppLayoutSidebar } from "@/components/layout/AppLayoutSidebar";
 import {
   hostProviderCliStatusQueryKey,
@@ -422,25 +423,27 @@ function ScenarioStage({ scenario }: { scenario: Scenario }) {
             <UpdatesSettingsSection />
           </SettingsStoryChrome>
         ) : (
-          <SidebarProvider className="h-screen bg-background">
-            <AppLayoutSidebar
-              routeSidebar={null}
-              isSettingsActive={false}
-              isResizing={false}
-              onResizeMouseDown={() => {}}
-              settingsRoutePath="/settings/updates"
-              backToAppRoutePath={null}
-            />
-            <SidebarInset>
-              <main className="space-y-3 p-6">
-                <SidebarTrigger />
-                <h1 className="text-lg font-semibold">{scenario.title}</h1>
-                <p className="max-w-lg text-sm text-muted-foreground">
-                  {scenario.description}
-                </p>
-              </main>
-            </SidebarInset>
-          </SidebarProvider>
+          <QuickCreateProjectProvider>
+            <SidebarProvider className="h-screen bg-background">
+              <AppLayoutSidebar
+                routeSidebar={null}
+                isSettingsActive={false}
+                isResizing={false}
+                onResizeMouseDown={() => {}}
+                settingsRoutePath="/settings/updates"
+                backToAppRoutePath={null}
+              />
+              <SidebarInset>
+                <main className="space-y-3 p-6">
+                  <SidebarTrigger />
+                  <h1 className="text-lg font-semibold">{scenario.title}</h1>
+                  <p className="max-w-lg text-sm text-muted-foreground">
+                    {scenario.description}
+                  </p>
+                </main>
+              </SidebarInset>
+            </SidebarProvider>
+          </QuickCreateProjectProvider>
         )}
       </SeededScenario>
     </SettingsStoryFixtures>
@@ -549,47 +552,49 @@ export function MachineNotices() {
           <MachinesSettingsSection />
         </SettingsStoryChrome>
       ) : (
-        <SidebarProvider className="h-screen bg-background">
-          <AppLayoutSidebar
-            routeSidebar={null}
-            isSettingsActive={false}
-            isResizing={false}
-            onResizeMouseDown={() => {}}
-            settingsRoutePath="/settings/machines"
-            backToAppRoutePath={null}
-          />
-          <SidebarInset>
-            <main className="space-y-6 p-6">
-              <SidebarTrigger />
-              <h1 className="text-lg font-semibold">Machine notices</h1>
-              <p className="max-w-lg text-sm text-muted-foreground">
-                Hover the footer warning, then open it to see the machines.
-                Return to the app: the same outage stays acknowledged.
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {[0, 1, 2].map((count) => (
+        <QuickCreateProjectProvider>
+          <SidebarProvider className="h-screen bg-background">
+            <AppLayoutSidebar
+              routeSidebar={null}
+              isSettingsActive={false}
+              isResizing={false}
+              onResizeMouseDown={() => {}}
+              settingsRoutePath="/settings/machines"
+              backToAppRoutePath={null}
+            />
+            <SidebarInset>
+              <main className="space-y-6 p-6">
+                <SidebarTrigger />
+                <h1 className="text-lg font-semibold">Machine notices</h1>
+                <p className="max-w-lg text-sm text-muted-foreground">
+                  Hover the footer warning, then open it to see the machines.
+                  Return to the app: the same outage stays acknowledged.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {[0, 1, 2].map((count) => (
+                    <Button
+                      key={count}
+                      variant={offlineCount === count ? "default" : "outline"}
+                      onClick={() => setOfflineCount(count)}
+                    >
+                      {count === 0
+                        ? "All online"
+                        : count === 1
+                          ? "One offline"
+                          : "Two offline"}
+                    </Button>
+                  ))}
                   <Button
-                    key={count}
-                    variant={offlineCount === count ? "default" : "outline"}
-                    onClick={() => setOfflineCount(count)}
+                    variant="outline"
+                    onClick={() => setLastSeenAt(Date.now())}
                   >
-                    {count === 0
-                      ? "All online"
-                      : count === 1
-                        ? "One offline"
-                        : "Two offline"}
+                    New outage
                   </Button>
-                ))}
-                <Button
-                  variant="outline"
-                  onClick={() => setLastSeenAt(Date.now())}
-                >
-                  New outage
-                </Button>
-              </div>
-            </main>
-          </SidebarInset>
-        </SidebarProvider>
+                </div>
+              </main>
+            </SidebarInset>
+          </SidebarProvider>
+        </QuickCreateProjectProvider>
       )}
     </SettingsStoryFixtures>
   );

@@ -42,7 +42,11 @@ export function useMeasureSidebarFooterCapacity(
   }, [rowRef, moreRef, setCapacity]);
 }
 
-export type BuiltinFooterId = "settings" | "mobile" | "report-bug";
+export type BuiltinFooterId =
+  | "settings"
+  | "new-project"
+  | "mobile"
+  | "report-bug";
 export type FooterItem = { key: string; label: string; icon: string } & (
   | { kind: "builtin"; id: BuiltinFooterId }
   | { kind: "plugin"; slot: PluginSidebarFooterItemSlot }
@@ -70,6 +74,13 @@ export function useSidebarFooterPreferences() {
   const hasRail = useSidebarNavigationPlacement() === "rail";
   const items: FooterItem[] = [
     ...(hasRail ? [] : [SETTINGS_FOOTER_ITEM]),
+    {
+      kind: "builtin",
+      id: "new-project",
+      key: "builtin:new-project",
+      label: "New project",
+      icon: "FolderPlus",
+    },
     {
       kind: "builtin",
       id: "mobile",

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -30,6 +30,25 @@ vi.mock("@/components/commands/AppCommandProvider", () => ({
   useIsAppCommandModifierHeld: () => false,
 }));
 
+const mocks = vi.hoisted(() => ({
+  closeOnMobile: vi.fn(),
+  openCreateDialog: vi.fn(),
+  calls: [] as string[],
+  quickCreate: { isAvailable: true, isCreating: false },
+}));
+
+vi.mock("@/hooks/useQuickCreateProject", () => ({
+  useQuickCreateProjectController: () => ({
+    ...mocks.quickCreate,
+    openCreateDialog: mocks.openCreateDialog,
+  }),
+}));
+
+vi.mock("@/components/ui/sidebar", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/ui/sidebar")>()),
+  useCloseMobileSidebar: () => mocks.closeOnMobile,
+}));
+
 vi.mock("./PluginThreadList", () => ({
   PluginThreadList: () => <div data-testid="thread-list" />,
 }));
@@ -39,11 +58,20 @@ vi.mock("@/components/plugin/PluginSidebarFooterItems", () => ({
   PluginSidebarFooterItems: ({
     builtInActions,
   }: {
-    builtInActions: readonly { id: string }[];
+    builtInActions: readonly {
+      id: string;
+      disabled?: boolean;
+      onActivate(): void;
+    }[];
   }) => (
     <>
       {builtInActions.map((action) => (
-        <button key={action.id} type="button">
+        <button
+          key={action.id}
+          type="button"
+          disabled={action.disabled}
+          onClick={action.onActivate}
+        >
           {action.id}
         </button>
       ))}
@@ -127,6 +155,12 @@ function followingSiblings(element: Element): Element[] {
 }
 
 beforeEach(async () => {
+  mocks.calls.length = 0;
+  mocks.quickCreate = { isAvailable: true, isCreating: false };
+  mocks.closeOnMobile.mockReset();
+  mocks.openCreateDialog.mockReset();
+  mocks.closeOnMobile.mockImplementation(() => mocks.calls.push("close"));
+  mocks.openCreateDialog.mockImplementation(() => mocks.calls.push("create"));
   window.localStorage.clear();
   resetPluginFrontendBootStateForTest();
   markPluginFrontendsSettled();
@@ -160,4 +194,29 @@ describe("AppSidebar", () => {
     expect(followingSiblings(region)).toContain(footer());
     expect(screen.getByRole("button", { name: "settings" })).toBeDefined();
   });
+
+  it("closes the mobile sidebar and then opens quick project creation from the New project footer action", () => {
+    renderSidebar("navigation/top-list");
+
+    fireEvent.click(screen.getByRole("button", { name: "new-project" }));
+
+    expect(mocks.calls).toEqual(["close", "create"]);
+  });
+
+  it.each([
+    { isAvailable: false, isCreating: false },
+    { isAvailable: true, isCreating: true },
+  ])(
+    "disables the New project footer action when quick create is %o",
+    (state) => {
+      mocks.quickCreate = state;
+      renderSidebar("navigation/top-list");
+
+      const button = screen.getByRole("button", { name: "new-project" });
+      fireEvent.click(button);
+
+      expect(button).toHaveProperty("disabled", true);
+      expect(mocks.calls).toEqual([]);
+    },
+  );
 });
