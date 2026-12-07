@@ -1256,6 +1256,9 @@ export function MachineModeSections({
           }
           const section = machineSectionsById.get(sectionId);
           if (!section) return null;
+          const sectionItems = machineItemsBySectionId.get(sectionId) ?? [];
+          const isMachineGroupEmpty =
+            status === "ready" && sectionItems.length === 0;
           return (
             <ThreadListVisibilityGroupScope key={sectionId} id={sectionId}>
               <MachineSidebarSection
@@ -1274,29 +1277,36 @@ export function MachineModeSections({
                 actionsOpen={isSectionDisplayOptionsOpen(sectionId)}
                 actionsMobileAlways
                 collapsedThreads={section.threadListState.threads}
-                collapseControl={{
-                  isCollapsed: collapsedMachineKeys.has(section.key),
-                  onToggleCollapsed: () => toggleMachineCollapsed(section.key),
-                }}
+                collapseControl={
+                  isMachineGroupEmpty
+                    ? undefined
+                    : {
+                        isCollapsed: collapsedMachineKeys.has(section.key),
+                        onToggleCollapsed: () =>
+                          toggleMachineCollapsed(section.key),
+                      }
+                }
                 consumeClickSuppression={consumeClickSuppression}
                 dropParentKey={sectionId}
               >
-                <ProjectThreadTree
-                  dndParentKey={sectionId}
-                  rootItems={machineItemsBySectionId.get(sectionId)}
-                  rowLimitKey={buildSidebarEntitySectionId(
-                    "machine",
-                    section.key,
-                  )}
-                  threadListState={section.threadListState}
-                  compareThreads={compareThreads}
-                  selectedThreadId={selectedThreadId}
-                  collapsedThreadIds={collapsedThreadIds}
-                  collapsedEnvironmentIds={collapsedEnvironmentIds}
-                  onProjectSelect={onProjectSelect}
-                  onToggleThreadCollapsed={onToggleThreadCollapsed}
-                  onToggleEnvironmentCollapsed={onToggleEnvironmentCollapsed}
-                />
+                {isMachineGroupEmpty ? null : (
+                  <ProjectThreadTree
+                    dndParentKey={sectionId}
+                    rootItems={sectionItems}
+                    rowLimitKey={buildSidebarEntitySectionId(
+                      "machine",
+                      section.key,
+                    )}
+                    threadListState={section.threadListState}
+                    compareThreads={compareThreads}
+                    selectedThreadId={selectedThreadId}
+                    collapsedThreadIds={collapsedThreadIds}
+                    collapsedEnvironmentIds={collapsedEnvironmentIds}
+                    onProjectSelect={onProjectSelect}
+                    onToggleThreadCollapsed={onToggleThreadCollapsed}
+                    onToggleEnvironmentCollapsed={onToggleEnvironmentCollapsed}
+                  />
+                )}
               </MachineSidebarSection>
             </ThreadListVisibilityGroupScope>
           );

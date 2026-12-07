@@ -33,6 +33,7 @@ import {
   type SidebarThreadOverrides,
 } from "../model/fixtures.js";
 import {
+  collapsedProjectIdsAtom,
   sidebarHiddenGroupsAtom,
   sidebarManualSectionOrderAtom,
   sidebarOrganizationModeAtom,
@@ -1539,5 +1540,120 @@ describe("ProjectRow sidebar group row limit", () => {
         .getByRole("button", { name: "Show 3 more" })
         .getAttribute("aria-expanded"),
     ).toBe("false");
+  });
+});
+
+function emptyProjectRowElement({
+  threads,
+  isCollapsed,
+  onToggleProjectCollapsed,
+}: {
+  threads: readonly SidebarThread[];
+  isCollapsed: boolean;
+  onToggleProjectCollapsed: () => void;
+}) {
+  return (
+    <ProjectRow
+      project={makeSidebarProject()}
+      threadListState={{ status: "ready", threads: [...threads] }}
+      isActive={false}
+      isCollapsed={isCollapsed}
+      compareThreads={() => 0}
+      collapsedThreadIds={new Set()}
+      collapsedEnvironmentIds={new Set()}
+      onToggleProjectCollapsed={onToggleProjectCollapsed}
+      onToggleThreadCollapsed={vi.fn()}
+      onToggleEnvironmentCollapsed={vi.fn()}
+    />
+  );
+}
+
+describe("ProjectRow empty project group", () => {
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  it("renders only the header when a ready project has no threads", () => {
+    const store = createStore();
+    store.set(collapsedProjectIdsAtom, ["proj_test"]);
+    const onToggleProjectCollapsed = vi.fn();
+    renderTree(
+      emptyProjectRowElement({
+        threads: [],
+        isCollapsed: true,
+        onToggleProjectCollapsed,
+      }),
+      { store },
+    );
+
+    const header = screen
+      .getByTitle("Test project")
+      .closest("[data-sidebar-sticky-group]");
+
+    expect(screen.queryByText("No threads")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /Test project section$/ }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Test project actions" }),
+    ).not.toBeNull();
+    expect(
+      screen.getByRole("button", { name: "New thread in Test project" }),
+    ).not.toBeNull();
+    expect(header?.children).toHaveLength(1);
+    expect(
+      header?.querySelector('[data-sidebar-sticky-tier="label"]'),
+    ).not.toBeNull();
+    expect(onToggleProjectCollapsed).not.toHaveBeenCalled();
+    expect(store.get(collapsedProjectIdsAtom)).toEqual(["proj_test"]);
+  });
+
+  it("keeps the loading skeleton and disclosure while project threads load", () => {
+    renderProjectRow(vi.fn(), { status: "loading" });
+
+    expect(
+      document.querySelector('[data-sidebar="menu-skeleton"]'),
+    ).not.toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Collapse Test project section" }),
+    ).not.toBeNull();
+    expect(screen.queryByText("No threads")).toBeNull();
+  });
+
+  it("keeps the unavailable message and disclosure when threads are unavailable", () => {
+    renderProjectRow(vi.fn(), { status: "unavailable" });
+
+    expect(screen.getByText("Threads unavailable")).not.toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Collapse Test project section" }),
+    ).not.toBeNull();
+  });
+
+  it("applies the stored collapsed state when an empty project gains threads", () => {
+    const store = createStore();
+    store.set(collapsedProjectIdsAtom, ["proj_test"]);
+    const onToggleProjectCollapsed = vi.fn();
+    const element = (threads: readonly SidebarThread[]) =>
+      emptyProjectRowElement({
+        threads,
+        isCollapsed: true,
+        onToggleProjectCollapsed,
+      });
+    const rendered = renderTree(element([]), { store });
+
+    expect(
+      screen.queryByRole("button", { name: /Test project section$/ }),
+    ).toBeNull();
+
+    rendered.lifecycle.rerender(
+      <Harness store={store}>{element([makeThread()])}</Harness>,
+    );
+
+    expect(
+      screen.getByRole("button", { name: "Expand Test project section" }),
+    ).not.toBeNull();
+    expect(screen.queryByText("Test thread")).toBeNull();
+    expect(store.get(collapsedProjectIdsAtom)).toEqual(["proj_test"]);
   });
 });

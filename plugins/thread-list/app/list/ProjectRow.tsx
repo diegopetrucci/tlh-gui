@@ -2239,9 +2239,18 @@ function ProjectRowComponent({
         : EMPTY_PROJECT_THREADS,
     [isCollapsed, threadListState],
   );
+  const isProjectGroupEmpty = useMemo(
+    () =>
+      threadListState.status === "ready" &&
+      !threadListState.threads.some(isSidebarProjectThread),
+    [threadListState],
+  );
   const handleProjectRowToggle = useCallback(() => {
     onToggleProjectCollapsed(project.id);
   }, [onToggleProjectCollapsed, project.id]);
+  const collapseControl = isProjectGroupEmpty
+    ? undefined
+    : { isCollapsed, onToggleCollapsed: handleProjectRowToggle };
   const handleCreateThread = useCallback(() => {
     onCreateProjectThread?.(project.id);
   }, [onCreateProjectThread, project.id]);
@@ -2306,30 +2315,32 @@ function ProjectRowComponent({
             actions={projectActions}
             actionsMobileAlways
             actionsOpen={isActionsOpen}
-            collapseControl={{
-              isCollapsed,
-              onToggleCollapsed: handleProjectRowToggle,
-            }}
+            collapseControl={collapseControl}
             collapsedThreads={projectThreads}
             consumeClickSuppression={consumeProjectClickSuppression}
             dragBindings={rename.isEditing ? undefined : projectDragBindings}
             sectionRef={projectRowRef}
             sectionStyle={projectRowStyle}
           >
-            <ProjectThreadTree
-              projectId={project.id}
-              dndParentKey={buildSidebarEntitySectionId("project", project.id)}
-              rootItems={rootItems}
-              rowLimitKey={buildSidebarEntitySectionId("project", project.id)}
-              threadListState={threadListState}
-              selectedThreadId={selectedThreadId}
-              collapsedThreadIds={collapsedThreadIds}
-              collapsedEnvironmentIds={collapsedEnvironmentIds}
-              compareThreads={compareThreads}
-              onProjectSelect={onProjectSelect}
-              onToggleThreadCollapsed={onToggleThreadCollapsed}
-              onToggleEnvironmentCollapsed={onToggleEnvironmentCollapsed}
-            />
+            {isProjectGroupEmpty ? null : (
+              <ProjectThreadTree
+                projectId={project.id}
+                dndParentKey={buildSidebarEntitySectionId(
+                  "project",
+                  project.id,
+                )}
+                rootItems={rootItems}
+                rowLimitKey={buildSidebarEntitySectionId("project", project.id)}
+                threadListState={threadListState}
+                selectedThreadId={selectedThreadId}
+                collapsedThreadIds={collapsedThreadIds}
+                collapsedEnvironmentIds={collapsedEnvironmentIds}
+                compareThreads={compareThreads}
+                onProjectSelect={onProjectSelect}
+                onToggleThreadCollapsed={onToggleThreadCollapsed}
+                onToggleEnvironmentCollapsed={onToggleEnvironmentCollapsed}
+              />
+            )}
           </TopLevelSidebarSection>
         </div>
       </ProjectActionsContextMenu>

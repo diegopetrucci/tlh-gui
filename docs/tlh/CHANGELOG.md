@@ -16,6 +16,10 @@
 
 - A top-level thread only notifies "Finished and waiting for you" when the turn raised the thread's attention and left it unread, the same value the sidebar unread dot follows, so turns you stop by hand stay quiet: a stop before the turn starts (such as while a new environment is still provisioning), a stop during the turn, and a stop after an earlier finish you have not read yet. When tlh or the Push notifications plugin restarted during a turn, so the plugin did not see it start, that finished turn is decided by whether the thread is still unread. Because the attention is checked when the turn ends, a finish held while background agents are still running is not announced even if they settle within the two-second batching window. Child threads keep their existing behaviour, and questions, approvals and errors still notify as before.
 
+### Sidebar
+
+- An empty project or machine group in the sidebar now shows only its header, without the Expand/Collapse chevron or the No threads row, so a project whose last thread was archived no longer stays expanded over an empty message. A group counts as empty once its threads have loaded and it has nothing to show: a project whose threads are still loading keeps its skeleton, one whose thread list failed to load keeps its Threads unavailable message, and both keep the chevron. The collapse or expand state you saved is untouched and applies again as soon as the group has threads.
+
 ## 0.1.0
 
 First public tlh desktop release, based on bb 0.50.1 (macOS Apple Silicon, signed and notarized).

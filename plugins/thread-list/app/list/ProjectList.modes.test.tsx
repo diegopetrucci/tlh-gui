@@ -141,12 +141,20 @@ function makeThread(overrides: SidebarThreadOverrides = {}): SidebarThread {
   });
 }
 
+function noSectionActions(): ReactNode {
+  return null;
+}
+
 function MachineModeProbe({
   threads = [],
   selectedThreadId,
+  status = "ready",
+  renderSectionActions,
 }: {
   threads?: SidebarThread[];
   selectedThreadId?: string;
+  status?: "loading" | "ready" | "unavailable";
+  renderSectionActions?: (sectionId: SidebarSectionId) => ReactNode;
 }) {
   const [collapsedSectionIds, setCollapsedSectionIds] = useAtom(
     collapsedSidebarSectionIdsAtom,
@@ -168,7 +176,7 @@ function MachineModeProbe({
       <MachineModeSections
         threads={threads}
         effectivePinnedThreadIds={new Set()}
-        status="ready"
+        status={status}
         showPinnedSection={false}
         pinnedSection={{ label: "Pinned", content: null }}
         pinnedReorderPending={false}
@@ -181,7 +189,7 @@ function MachineModeProbe({
         collapsedThreadIds={new Set()}
         collapsedEnvironmentIds={new Set()}
         compareThreads={() => 0}
-        renderSectionDisplayOptions={() => null}
+        renderSectionDisplayOptions={renderSectionActions ?? noSectionActions}
         isSectionDisplayOptionsOpen={() => false}
         onToggleCollapsed={handleToggleCollapsed}
         onToggleThreadCollapsed={vi.fn()}
@@ -212,12 +220,18 @@ function renderMachineMode(
   threads: SidebarThread[] = [],
   {
     hosts = {},
+    machineHosts,
     sdk,
     selectedThreadId,
+    status,
+    renderSectionActions,
   }: {
     hosts?: Record<string, string>;
+    machineHosts?: Array<{ id: string; name: string }>;
     sdk?: PluginSdkTestFakes;
     selectedThreadId?: string;
+    status?: "loading" | "ready" | "unavailable";
+    renderSectionActions?: (sectionId: SidebarSectionId) => ReactNode;
   } = {},
 ) {
   return renderSlot(
@@ -228,6 +242,8 @@ function renderMachineMode(
         <MachineModeProbe
           threads={threads}
           selectedThreadId={selectedThreadId}
+          status={status}
+          renderSectionActions={renderSectionActions}
         />
       ),
     },
@@ -240,6 +256,7 @@ function renderMachineMode(
               ? { id: thread.host.id, name: hosts[thread.host.id] ?? "" }
               : null,
         })),
+        experimental_hosts: machineHosts,
       },
       sdk,
     },
@@ -333,6 +350,93 @@ describe("sidebar organization mode sections", () => {
     );
     expect(screen.getByText("No threads")).not.toBeNull();
     expect(mockBuildMachineThreadGroups).toHaveBeenCalledWith([], []);
+  });
+
+  it("renders only the header for a machine without threads", () => {
+    const store = createStore();
+    store.set(sidebarMachineSectionOrderAtom, ["machine:host_idle"]);
+    store.set(sidebarCollapsedMachinesAtom, []);
+    renderMachineMode(store, [], {
+      machineHosts: [{ id: "host_idle", name: "Idle laptop" }],
+      renderSectionActions: () => (
+        <button type="button">Idle laptop actions</button>
+      ),
+    });
+
+    const header = screen
+      .getByTitle("Idle laptop")
+      .closest("[data-sidebar-sticky-group]");
+
+    expect(screen.queryByText("No threads")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /Idle laptop section$/ }),
+    ).toBeNull();
+    expect(header?.children).toHaveLength(1);
+    expect(
+      header?.querySelector('[data-sidebar-sticky-tier="label"]'),
+    ).not.toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Idle laptop actions" }),
+    ).not.toBeNull();
+    expect(store.get(sidebarCollapsedMachinesAtom)).toEqual([]);
+  });
+
+  it("keeps the disclosure for a machine while the thread query errored", () => {
+    const store = createStore();
+    store.set(sidebarMachineSectionOrderAtom, ["machine:host_idle"]);
+    store.set(sidebarCollapsedMachinesAtom, []);
+    renderMachineMode(store, [], {
+      machineHosts: [{ id: "host_idle", name: "Idle laptop" }],
+      status: "unavailable",
+    });
+
+    const header = screen
+      .getByTitle("Idle laptop")
+      .closest("[data-sidebar-sticky-group]");
+
+    expect(
+      screen.getByRole("button", { name: "Collapse Idle laptop section" }),
+    ).not.toBeNull();
+    expect(header?.children).toHaveLength(2);
+  });
+
+  it("applies the stored collapsed state when a machine gains threads", async () => {
+    const store = createStore();
+    store.set(sidebarMachineSectionOrderAtom, ["machine:host_idle"]);
+    store.set(sidebarCollapsedMachinesAtom, ["host_idle"]);
+    const rendered = renderMachineMode(store, [], {
+      machineHosts: [{ id: "host_idle", name: "Idle laptop" }],
+    });
+
+    expect(
+      screen.queryByRole("button", { name: /Idle laptop section$/ }),
+    ).toBeNull();
+
+    rendered.rerender(
+      <Harness store={store}>
+        <MachineModeProbe
+          threads={[
+            makeThread({ host: { id: "host_idle", name: "Idle laptop" } }),
+          ]}
+        />
+      </Harness>,
+    );
+
+    expect(
+      screen.getByRole("button", { name: "Expand Idle laptop section" }),
+    ).not.toBeNull();
+    expect(
+      screen.queryByRole("link", { name: "Open Machine activity" }),
+    ).toBeNull();
+    expect(store.get(sidebarCollapsedMachinesAtom)).toEqual(["host_idle"]);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Expand Idle laptop section" }),
+    );
+
+    expect(
+      await screen.findByRole("link", { name: "Open Machine activity" }),
+    ).not.toBeNull();
   });
 
   it("renames a resolved machine heading without expanding the group", async () => {
