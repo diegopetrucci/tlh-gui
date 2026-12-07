@@ -196,8 +196,13 @@ thread below it.
 
 `bb.events.on("experimental_thread.read", handler)` fires with `thread` after a
 thread becomes read: a client opened it or marked it read, or the user sent it
-a turn. Marking a thread unread does not fire it, and a thread that was already
-read can fire it again when a client re-marks it, so keep the handler cheap.
+a turn. Marking a thread unread fires `experimental_thread.unread` instead, and a
+thread that was already read can fire `read` again when a client re-marks it,
+so keep the handlers cheap.
+
+`bb.events.on("experimental_thread.unread", handler)` fires with `thread` after
+a thread's read state changes and it is now unread (`lastReadAt` older than
+`latestAttentionAt`, or null), for example when a client marks it unread.
 
 Every `bb.agents.configure` callback receives its plugin's current namespace as
 a deep-frozen snapshot at top-level `context.pluginMetadata`, or `{}` when it

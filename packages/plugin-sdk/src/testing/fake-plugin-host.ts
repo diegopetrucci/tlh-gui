@@ -1240,6 +1240,7 @@ function createFakePluginHostInternal(
     "experimental_thread.events": [],
     "experimental_thread.parentChanged": [],
     "experimental_thread.read": [],
+    "experimental_thread.unread": [],
     "experimental_terminal.input": [],
     "experimental_host.deleted": [],
     "experimental_environment.removed": [],
@@ -1799,6 +1800,8 @@ function createFakePluginHostInternal(
             threadEventHandlers["experimental_thread.parentChanged"].length,
           "experimental_thread.read":
             threadEventHandlers["experimental_thread.read"].length,
+          "experimental_thread.unread":
+            threadEventHandlers["experimental_thread.unread"].length,
           "experimental_terminal.input":
             threadEventHandlers["experimental_terminal.input"].length,
           "experimental_environment.removed":

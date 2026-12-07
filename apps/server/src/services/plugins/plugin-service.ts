@@ -1514,6 +1514,16 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
           }
           return { thread: buildThreadDto(thread) };
         });
+        emitThreadEvent("experimental_thread.unread", () => {
+          const thread = getThread(deps.db, threadId);
+          if (
+            thread === null ||
+            (thread.lastReadAt ?? 0) >= thread.latestAttentionAt
+          ) {
+            return null;
+          }
+          return { thread: buildThreadDto(thread) };
+        });
       },
       emitInteractionPending(thread, interaction) {
         emitThreadEvent("interaction.pending", () => ({

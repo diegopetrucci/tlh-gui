@@ -180,6 +180,10 @@ export function createInboxPlugin(options: InboxPluginOptions = {}) {
     let intakeTimer: ReturnType<typeof setTimeout> | undefined;
     let summaryTimer: ReturnType<typeof setTimeout> | undefined;
     let flushChain: Promise<unknown> = Promise.resolve();
+    const liveReads = new Map<string, number>();
+    function liveReadCount(threadId: string): number {
+      return liveReads.get(threadId) ?? 0;
+    }
     let draining = false;
     let setupReported = false;
     let degradedFlag = false;
@@ -324,7 +328,7 @@ export function createInboxPlugin(options: InboxPluginOptions = {}) {
         const baselineSeq = await latestTurnRequestSeq(intake.threadId);
         const { summaries } = await settings.get();
         if (!alive()) return;
-        const thread = await bb.sdk.threads.get({ threadId: intake.threadId });
+        let thread = await bb.sdk.threads.get({ threadId: intake.threadId });
         if (!alive()) return;
         if (!isPrimary(thread)) {
           store.dropPending(intake.threadId, intake.revision);
@@ -337,6 +341,12 @@ export function createInboxPlugin(options: InboxPluginOptions = {}) {
           );
           if (!alive()) return;
           if (!stillPending) {
+            store.dropPending(intake.threadId, intake.revision);
+            return;
+          }
+          thread = await bb.sdk.threads.get({ threadId: intake.threadId });
+          if (!alive()) return;
+          if (thread.archivedAt !== null || thread.deletedAt !== null) {
             store.dropPending(intake.threadId, intake.revision);
             return;
           }
@@ -631,6 +641,7 @@ export function createInboxPlugin(options: InboxPluginOptions = {}) {
     );
     bb.events.on("experimental_thread.read", ({ thread }) => {
       if (!alive()) return;
+      liveReads.set(thread.id, liveReadCount(thread.id) + 1);
       const readAt = thread.lastReadAt ?? 0;
       const waiting = store.pending(thread.id);
       if (
@@ -644,6 +655,12 @@ export function createInboxPlugin(options: InboxPluginOptions = {}) {
       }
       if (store.markRead(thread.id, readAt)) publish();
       return checkThread(thread.id);
+    });
+    bb.events.on("experimental_thread.unread", ({ thread }) => {
+      if (!alive()) return;
+      const lastReadAt = thread.lastReadAt ?? 0;
+      store.markPendingUnread(thread.id, lastReadAt);
+      if (store.markUnread(thread.id, lastReadAt)) publish();
     });
     bb.events.on("thread.archived", ({ thread }) => dropThread(thread.id));
     bb.events.on("thread.deleted", ({ thread }) => dropThread(thread.id));
@@ -710,12 +727,22 @@ export function createInboxPlugin(options: InboxPluginOptions = {}) {
         if (store.removeItem(item.threadId, item.revision, null)) publish();
         return;
       }
-      if (
-        (thread.lastReadAt ?? 0) >= item.attentionAt &&
-        store.markRead(item.threadId, thread.lastReadAt ?? 0)
-      ) {
-        publish();
+      const readsBefore = liveReadCount(item.threadId);
+      try {
+        thread = await bb.sdk.threads.get({ threadId: item.threadId });
+      } catch (error) {
+        if (!alive() || !isNotFound(error)) throw error;
+        if (store.removeItem(item.threadId, item.revision, null)) publish();
+        return;
       }
+      if (!alive()) return;
+      const lastReadAt = thread.lastReadAt ?? 0;
+      const changed =
+        lastReadAt >= item.attentionAt
+          ? store.markRead(item.threadId, lastReadAt)
+          : readsBefore === liveReadCount(item.threadId) &&
+            store.markUnread(item.threadId, lastReadAt);
+      if (changed) publish();
     }
 
     async function revalidatePending(row: PendingIntake): Promise<void> {
@@ -738,7 +765,25 @@ export function createInboxPlugin(options: InboxPluginOptions = {}) {
           thread.status !== (row.kind === "failed" ? "error" : "idle");
       }
       if (!alive()) return;
-      if (stale) store.dropPending(row.threadId, row.revision);
+      if (stale) {
+        store.dropPending(row.threadId, row.revision);
+        return;
+      }
+      const readsBefore = liveReadCount(row.threadId);
+      try {
+        thread = await bb.sdk.threads.get({ threadId: row.threadId });
+      } catch (error) {
+        if (!alive() || !isNotFound(error)) throw error;
+        store.dropPending(row.threadId, row.revision);
+        return;
+      }
+      if (!alive()) return;
+      if (
+        (thread.lastReadAt ?? 0) < row.attentionAt &&
+        readsBefore === liveReadCount(row.threadId)
+      ) {
+        store.markPendingUnread(row.threadId, thread.lastReadAt ?? 0);
+      }
     }
 
     async function revalidatePersisted(): Promise<void> {

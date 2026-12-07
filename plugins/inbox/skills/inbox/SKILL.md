@@ -55,7 +55,8 @@ the command palette.
 - You reply in the thread, answer its question, archive it, or delete it.
 - You press Dismiss, or run `bb inbox dismiss`.
 - Reading the thread without replying keeps the item; it stays in the Inbox
-  marked read (the unread count drops).
+  marked read (the unread count drops). Marking the source thread unread
+  makes its item count as unread again.
 - Items are re-validated on startup, so changes made while bb was stopped are
   reflected.
 
