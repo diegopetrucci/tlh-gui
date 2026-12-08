@@ -977,8 +977,7 @@ list|get|set|reset` or `sdk.system.uiPreferences` (see
 
 A legacy `__builtin__` thread list selection resolves to the bundled plugin.
 Footer IDs are `builtin:settings` (top list layout only), `builtin:new-project`,
-`builtin:mobile`,
-`builtin:report-bug`, and
+`builtin:archived`, `builtin:mobile`, `builtin:report-bug`, and
 `plugin:<encoded pluginId>/<encoded registrationId>`; unknown and
 disabled-plugin IDs are retained, and new actions default to visible. The
 footer can also be edited from its More menu or Settings → Appearance → Sidebar

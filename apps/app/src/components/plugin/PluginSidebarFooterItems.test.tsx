@@ -117,6 +117,7 @@ function BuiltInFooterHarness({
             onActivate: onNewProject,
             disabled: newProjectDisabled,
           },
+          { id: "archived", onActivate: vi.fn() },
           { id: "mobile", onActivate: vi.fn() },
           { id: "report-bug", onActivate: vi.fn() },
         ]}
@@ -163,7 +164,7 @@ describe("PluginSidebarFooterItems", () => {
     );
     const store = createStore();
     store.set(sidebarFooterHiddenAtom, ["plugin:unloaded/action"]);
-    store.set(sidebarFooterCapacityAtom, 6);
+    store.set(sidebarFooterCapacityAtom, 7);
     renderWithProviders(<SidebarFooterCustomize onDone={() => {}} />, store);
     const footerIcons = () =>
       Array.from(
@@ -172,6 +173,7 @@ describe("PluginSidebarFooterItems", () => {
       );
     expect(footerIcons()).toEqual([
       "builtin:new-project",
+      "builtin:archived",
       "builtin:mobile",
       "plugin:example/one",
       "plugin:example/two",
@@ -195,6 +197,7 @@ describe("PluginSidebarFooterItems", () => {
     ]);
     expect(footerIcons()).toEqual([
       "builtin:new-project",
+      "builtin:archived",
       "builtin:mobile",
       "plugin:example/one",
       "plugin:example/three",
@@ -206,6 +209,7 @@ describe("PluginSidebarFooterItems", () => {
     );
     expect(footerIcons()).toEqual([
       "builtin:new-project",
+      "builtin:archived",
       "builtin:mobile",
       "plugin:example/one",
       "plugin:example/three",
@@ -216,13 +220,14 @@ describe("PluginSidebarFooterItems", () => {
       screen.getByRole("button", { name: "Add Report a bug to footer" }),
     ).toHaveProperty("disabled", true);
 
-    act(() => store.set(sidebarFooterCapacityAtom, 7));
-    expect(footerIcons()).toHaveLength(6);
+    act(() => store.set(sidebarFooterCapacityAtom, 8));
+    expect(footerIcons()).toHaveLength(7);
     fireEvent.click(
       screen.getByRole("button", { name: "Add Report a bug to footer" }),
     );
     expect(footerIcons()).toEqual([
       "builtin:new-project",
+      "builtin:archived",
       "builtin:mobile",
       "plugin:example/one",
       "plugin:example/three",
@@ -235,17 +240,22 @@ describe("PluginSidebarFooterItems", () => {
     ]);
   });
 
-  it("places New project before Mobile apps by default", () => {
+  it("places Archived threads right after New project by default", () => {
     const view = renderWithProviders(<BuiltInFooterHarness />);
 
     expect(
       [...view.container.querySelectorAll("[data-footer-item]")].map((item) =>
         item.getAttribute("data-footer-item"),
       ),
-    ).toEqual(["builtin:new-project", "builtin:mobile", "builtin:report-bug"]);
+    ).toEqual([
+      "builtin:new-project",
+      "builtin:archived",
+      "builtin:mobile",
+      "builtin:report-bug",
+    ]);
   });
 
-  it("appends New project after the items of a saved order that predates it", () => {
+  it("appends New project and Archived threads after the items of a saved order that predates them", () => {
     const store = createStore();
     store.set(sidebarFooterOrderAtom, ["builtin:report-bug", "builtin:mobile"]);
     const view = renderWithProviders(<BuiltInFooterHarness />, store);
@@ -254,7 +264,12 @@ describe("PluginSidebarFooterItems", () => {
       [...view.container.querySelectorAll("[data-footer-item]")].map((item) =>
         item.getAttribute("data-footer-item"),
       ),
-    ).toEqual(["builtin:report-bug", "builtin:mobile", "builtin:new-project"]);
+    ).toEqual([
+      "builtin:report-bug",
+      "builtin:mobile",
+      "builtin:new-project",
+      "builtin:archived",
+    ]);
   });
 
   it("puts New project in More for a full saved order and runs it from there", async () => {
@@ -348,6 +363,7 @@ describe("PluginSidebarFooterItems", () => {
     expect(store.get(sidebarFooterHiddenAtom)).toEqual([
       "plugin:unloaded/action",
       "builtin:new-project",
+      "builtin:archived",
       "builtin:mobile",
       "plugin:example/action",
       "builtin:report-bug",
@@ -710,7 +726,7 @@ describe("PluginSidebarFooterItems", () => {
     expect(screen.getByTestId("location").textContent).toBe("/");
     fireEvent.click(screen.getByRole("button", { name: "Provider usage" }));
     expect(screen.getByText("Usage detail")).toBeDefined();
-    act(() => store.set(sidebarFooterCapacityAtom, 3));
+    act(() => store.set(sidebarFooterCapacityAtom, 4));
     fireEvent.contextMenu(
       screen.getByRole("button", { name: "Provider usage" }),
     );

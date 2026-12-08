@@ -12,6 +12,7 @@ import {
 } from "@/lib/plugin-frontend-boot-state";
 import { resetPluginSlotStoreForTest } from "@/lib/plugin-slots";
 import { registerNavigationPlugin } from "@/test/fixtures/navigation-plugin";
+import { LocationProbe } from "@/test/location-probe";
 import { AppSidebar } from "./AppSidebar";
 import {
   sidebarNavigationProviderAtom,
@@ -118,6 +119,7 @@ function renderSidebar(preference: string, framed = false) {
           <TooltipProvider>
             <SidebarProvider framed={framed}>
               <Harness />
+              <LocationProbe />
             </SidebarProvider>
           </TooltipProvider>
         </CompactViewportOverrideProvider>
@@ -201,6 +203,27 @@ describe("AppSidebar", () => {
     fireEvent.click(screen.getByRole("button", { name: "new-project" }));
 
     expect(mocks.calls).toEqual(["close", "create"]);
+  });
+
+  it("closes the mobile sidebar and then opens the archived threads settings page from the Archived threads footer action", () => {
+    renderSidebar("navigation/top-list");
+
+    fireEvent.click(screen.getByRole("button", { name: "archived" }));
+
+    expect(mocks.calls).toEqual(["close"]);
+    expect(screen.getByTestId("location").textContent).toBe(
+      "/settings/archived",
+    );
+  });
+
+  it("places the Archived threads footer action between New project and Mobile apps", () => {
+    renderSidebar("navigation/top-list");
+
+    const ids = [...footer().querySelectorAll("button")].map(
+      (button) => button.textContent,
+    );
+    expect(ids.indexOf("new-project")).toBeLessThan(ids.indexOf("archived"));
+    expect(ids.indexOf("archived")).toBeLessThan(ids.indexOf("mobile"));
   });
 
   it.each([

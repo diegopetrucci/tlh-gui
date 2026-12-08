@@ -370,8 +370,8 @@ list navigation can also bring its own controls beside the sidebar toggle.
 The same order and visibility keys apply to every provider.
 
 Footer actions: `sidebar.footerOrder` and `sidebar.hiddenFooterItems` are
-string lists of `builtin:settings` (top list only), `builtin:new-project`, `builtin:mobile`,
-`builtin:report-bug`, or
+string lists of `builtin:settings` (top list only), `builtin:new-project`,
+`builtin:archived`, `builtin:mobile`, `builtin:report-bug`, or
 `plugin:<encoded pluginId>/<encoded registrationId>`. They survive plugin
 reloads and temporarily unavailable plugins; new items are visible by default.
 

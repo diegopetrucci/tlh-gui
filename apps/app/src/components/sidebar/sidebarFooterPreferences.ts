@@ -45,6 +45,7 @@ export function useMeasureSidebarFooterCapacity(
 export type BuiltinFooterId =
   | "settings"
   | "new-project"
+  | "archived"
   | "mobile"
   | "report-bug";
 export type FooterItem = { key: string; label: string; icon: string } & (
@@ -80,6 +81,13 @@ export function useSidebarFooterPreferences() {
       key: "builtin:new-project",
       label: "New project",
       icon: "FolderPlus",
+    },
+    {
+      kind: "builtin",
+      id: "archived",
+      key: "builtin:archived",
+      label: "Archived threads",
+      icon: "Archive",
     },
     {
       kind: "builtin",
