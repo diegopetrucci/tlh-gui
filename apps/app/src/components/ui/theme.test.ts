@@ -190,7 +190,7 @@ describe("theme.css neutral ramp", () => {
         '\\[data-sidebar-sticky-stack\\] \\[data-sidebar-sticky-header="false"\\]',
       ),
     ).toContain(
-      "--bb-sidebar-sticky-project-top: var(--bb-sidebar-sticky-stack-padding-top)",
+      "--bb-sidebar-sticky-project-top: var(--bb-sidebar-sticky-label-top)",
     );
     expect(
       declarations(
@@ -198,6 +198,56 @@ describe("theme.css neutral ramp", () => {
       ),
     ).toContain(
       "--bb-sidebar-sticky-parent-base-top: var(--bb-sidebar-sticky-project-top)",
+    );
+  });
+
+  it("reserves no leading block until a leading row is mounted", () => {
+    const stack = css
+      .replace(/\s+/g, " ")
+      .match(/\[data-sidebar-sticky-stack\] \{([^}]*)\}/)?.[1];
+
+    expect(stack).toContain("--bb-sidebar-sticky-leading-height: 0px");
+    expect(stack).toContain(
+      "--bb-sidebar-sticky-label-top: calc( var(--bb-sidebar-sticky-stack-padding-top) + var(--bb-sidebar-sticky-leading-height) )",
+    );
+    expect(stack).toContain("--bb-sidebar-sticky-leading-gap: 1rem");
+  });
+
+  it("pins the leading row above every sticky tier and shield", () => {
+    const compact = css.replace(/\s+/g, " ");
+    const declarations = (selector: string): string | undefined =>
+      compact.match(new RegExp(`${selector} \\{([^}]*)\\}`))?.[1];
+    const zIndexOf = (selector: string): number =>
+      Number(declarations(selector)?.match(/z-index: (\d+)/)?.[1]);
+    const leadingRule =
+      "\\[data-sidebar-sticky-stack\\] \\[data-sidebar-sticky-leading\\]";
+    const labelRule =
+      '\\[data-sidebar-sticky-stack\\] \\[data-sidebar-sticky-tier="label"\\]';
+    const shieldRule = "\\[data-sidebar-sticky-stack\\]::before";
+    const rule = declarations(leadingRule);
+
+    expect(rule).toContain("position: sticky");
+    expect(rule).toContain("top: var(--bb-sidebar-sticky-stack-padding-top)");
+    expect(rule).toContain(
+      "padding-bottom: var(--bb-sidebar-sticky-leading-gap)",
+    );
+    expect(rule).toContain("background-color: var(--sidebar)");
+    expect(rule).not.toContain("margin-bottom");
+
+    expect(zIndexOf(leadingRule)).toBeGreaterThan(zIndexOf(labelRule));
+    expect(zIndexOf(leadingRule)).toBeGreaterThan(zIndexOf(shieldRule));
+  });
+
+  it("widens the leading row gap at the coarse-pointer sidebar breakpoint", () => {
+    const coarseStack = css
+      .replace(/\s+/g, " ")
+      .match(
+        /@media \(max-width: 767px\) and \(pointer: coarse\) \{ \[data-sidebar-sticky-stack\] \{([^}]*)\}/,
+      )?.[1];
+
+    expect(coarseStack).toContain("--bb-sidebar-sticky-leading-gap: 2rem");
+    expect(coarseStack).toContain(
+      "--bb-sidebar-sticky-row-height: var(--bb-sidebar-row-height-coarse)",
     );
   });
 

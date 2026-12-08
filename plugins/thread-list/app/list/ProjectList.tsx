@@ -15,6 +15,7 @@ import {
   useRef,
   useState,
   type ComponentProps,
+  type CSSProperties,
   type ReactNode,
 } from "react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
@@ -140,7 +141,12 @@ export interface ProjectListProps {
 
 interface ProjectListShellProps {
   children: ReactNode;
+  stickyLeadingHeight?: string;
 }
+
+type SidebarStickyStackStyle = CSSProperties & {
+  "--bb-sidebar-sticky-leading-height": string;
+};
 
 interface ProjectListNavigationLoadingRowProps {
   textWidthClassName: string;
@@ -375,11 +381,26 @@ function ProjectListNavigationLoadingRow({
   );
 }
 
-export function ProjectListShell({ children }: ProjectListShellProps) {
+const INBOX_STICKY_LEADING_HEIGHT =
+  "calc(var(--bb-sidebar-sticky-row-height) + var(--bb-sidebar-sticky-leading-gap))";
+
+export function ProjectListShell({
+  children,
+  stickyLeadingHeight,
+}: ProjectListShellProps) {
+  const stackStyle: SidebarStickyStackStyle | undefined =
+    stickyLeadingHeight === undefined
+      ? undefined
+      : {
+          "--bb-sidebar-sticky-leading-height": stickyLeadingHeight,
+        };
   return (
     <ThreadRowNavigationProvider>
       <SidebarContentElementProvider>
-        <SidebarStickyStack data-sidebar-sticky-density="compact-actions">
+        <SidebarStickyStack
+          data-sidebar-sticky-density="compact-actions"
+          style={stackStyle}
+        >
           <SidebarGroupContent>{children}</SidebarGroupContent>
         </SidebarStickyStack>
       </SidebarContentElementProvider>
@@ -1732,10 +1753,14 @@ function ProjectListComponent({
         isCreatingSection: isCreateThreadSectionPending,
       }}
     >
-      <ProjectListShell>
+      <ProjectListShell
+        stickyLeadingHeight={
+          inboxUnreadCount === null ? undefined : INBOX_STICKY_LEADING_HEIGHT
+        }
+      >
         <SidebarDraftPresenceSync />
         {inboxUnreadCount === null ? null : (
-          <div className="mb-4 max-md:pointer-coarse:mb-8">
+          <div data-sidebar-sticky-leading="">
             <InboxRow
               count={inboxUnreadCount}
               active={inboxActive}

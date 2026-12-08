@@ -125,6 +125,31 @@ function pinnedContainsInbox(): boolean {
   return Boolean(section?.querySelector("[data-sidebar-inbox-row]"));
 }
 
+const INBOX_STICKY_LEADING_HEIGHT =
+  "calc(var(--bb-sidebar-sticky-row-height) + var(--bb-sidebar-sticky-leading-gap))";
+
+function stickyLeadingWrapper(): Element | null {
+  return document.querySelector("[data-sidebar-sticky-leading]");
+}
+
+function requireStickyStack(): Element {
+  const stack = document.querySelector("[data-sidebar-sticky-stack]");
+  if (stack === null) throw new Error("sidebar sticky stack is not rendered");
+  return stack;
+}
+
+function stickyStackStyle(): string {
+  return requireStickyStack().getAttribute("style") ?? "";
+}
+
+function expectNoInboxLeadingOffset(): void {
+  expect(document.querySelector("[data-sidebar-sticky-stack]")).not.toBeNull();
+  expect(stickyLeadingWrapper()).toBeNull();
+  expect(stickyStackStyle()).not.toContain(
+    "--bb-sidebar-sticky-leading-height",
+  );
+}
+
 afterEach(() => {
   cleanup();
   resetPreferencesSyncForTest();
@@ -373,28 +398,47 @@ describe("thread-list Inbox row", () => {
     expect(screen.queryByLabelText(/Unpin|Archive|Delete|Rename/i)).toBeNull();
   });
 
-  it("is absent when the inbox RPC fails, leaving the sidebar unchanged", async () => {
+  it("pins the Inbox row while reserving its leading slot for the tiers below", async () => {
     renderList({
-      unreadCount: () => {
-        throw new Error("plugin bb--inbox is not enabled");
-      },
+      unreadCount: () => ({ count: 3, summariesDegraded: false }),
     });
+    const row = await screen.findByLabelText("Inbox, 3 unread");
+    const wrapper = stickyLeadingWrapper();
+    expect(wrapper).not.toBeNull();
+    expect(wrapper?.contains(row)).toBe(true);
+    expect(stickyStackStyle()).toContain(
+      `--bb-sidebar-sticky-leading-height: ${INBOX_STICKY_LEADING_HEIGHT}`,
+    );
+  });
+
+  it("is absent when the inbox RPC fails, leaving the sidebar unchanged", async () => {
+    const unreadCount = vi.fn((): unknown => {
+      throw new Error("plugin bb--inbox is not enabled");
+    });
+    renderList({ unreadCount });
     await screen.findByText("Loose thread");
+    await waitFor(() => expect(unreadCount).toHaveBeenCalled());
+    await act(async () => {});
     await waitFor(() =>
       expect(orderedRows()).toEqual(["thr_a", "thr_b", "thr_loose"]),
     );
     expect(screen.queryByLabelText(/^Inbox/)).toBeNull();
+    expectNoInboxLeadingOffset();
   });
 
   it.each([null, { count: "3" }, { count: 1 }])(
     "is absent without crashing when the inbox RPC returns invalid data (%j)",
     async (invalid) => {
-      renderList({ unreadCount: () => invalid });
+      const unreadCount = vi.fn((): unknown => invalid);
+      renderList({ unreadCount });
       await screen.findByText("Loose thread");
+      await waitFor(() => expect(unreadCount).toHaveBeenCalled());
+      await act(async () => {});
       await waitFor(() =>
         expect(orderedRows()).toEqual(["thr_a", "thr_b", "thr_loose"]),
       );
       expect(screen.queryByLabelText(/^Inbox/)).toBeNull();
+      expectNoInboxLeadingOffset();
     },
   );
 
@@ -407,5 +451,6 @@ describe("thread-list Inbox row", () => {
         '[data-sidebar-sticky-tier="label"] [title="Pinned"]',
       ),
     ).toBeNull();
+    expectNoInboxLeadingOffset();
   });
 });

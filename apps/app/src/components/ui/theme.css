@@ -170,7 +170,12 @@
     );
     --bb-sidebar-sticky-row-gap: 0.25rem;
     --bb-sidebar-sticky-child-row-gap: 0.125rem;
-    --bb-sidebar-sticky-label-top: var(--bb-sidebar-sticky-stack-padding-top);
+    --bb-sidebar-sticky-leading-height: 0px;
+    --bb-sidebar-sticky-leading-gap: 1rem;
+    --bb-sidebar-sticky-label-top: calc(
+      var(--bb-sidebar-sticky-stack-padding-top) +
+        var(--bb-sidebar-sticky-leading-height)
+    );
     --bb-sidebar-sticky-project-top: calc(
       var(--bb-sidebar-sticky-label-top) +
         var(--bb-sidebar-sticky-label-height) +
@@ -220,6 +225,14 @@
 
   [data-sidebar-sticky-stack][data-sidebar-sticky-density="compact-actions"] {
     --bb-sidebar-sticky-stack-padding-top: 0.5rem;
+  }
+
+  [data-sidebar-sticky-stack] [data-sidebar-sticky-leading] {
+    position: sticky;
+    top: var(--bb-sidebar-sticky-stack-padding-top);
+    z-index: 65;
+    padding-bottom: var(--bb-sidebar-sticky-leading-gap);
+    background-color: var(--sidebar);
   }
 
   [data-sidebar-sticky-tier] {
@@ -472,7 +485,7 @@
      label slot is the origin both deeper offsets derive from, so collapsing it
      here covers the project tier and every parent level at once. */
   [data-sidebar-sticky-stack] [data-sidebar-sticky-header="false"] {
-    --bb-sidebar-sticky-project-top: var(--bb-sidebar-sticky-stack-padding-top);
+    --bb-sidebar-sticky-project-top: var(--bb-sidebar-sticky-label-top);
   }
 
   /* Section-variant trees (Pinned, projectless Threads) have no project tier:
@@ -489,6 +502,7 @@
       --bb-sidebar-sticky-subtitle-row-height: var(
         --bb-sidebar-row-height-subtitle-coarse
       );
+      --bb-sidebar-sticky-leading-gap: 2rem;
     }
   }
 }
