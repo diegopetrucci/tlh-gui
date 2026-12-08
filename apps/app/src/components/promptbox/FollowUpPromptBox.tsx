@@ -840,7 +840,7 @@ function FollowUpPromptBoxWithComposer({
       {!isPromptBoxCompact && tlhStatusText ? (
         <div
           data-follow-up-composer-tlh-status=""
-          className="truncate whitespace-nowrap pl-[15px] pr-3.5 text-xs text-muted-foreground"
+          className="truncate whitespace-nowrap pl-[19px] pr-3.5 text-xs text-muted-foreground"
         >
           {tlhStatusText}
         </div>
