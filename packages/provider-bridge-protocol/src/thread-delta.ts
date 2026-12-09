@@ -282,6 +282,7 @@ export const threadDeltaSchema = z.discriminatedUnion("kind", [
     message: z.string().optional(),
     snapshot: deltaProgressSnapshotSchema.optional(),
     flush: z.boolean().optional(),
+    replace: z.boolean().optional(),
     providerTurnId: providerTurnIdSchema.optional(),
     noTurnFallback: deltaNoTurnFallbackSchema.optional(),
   }),

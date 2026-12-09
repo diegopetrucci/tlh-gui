@@ -355,6 +355,7 @@ const toolCallProgressEventSchema = z.object({
   providerThreadId: z.string(),
   itemId: z.string(),
   message: z.string().optional(),
+  replace: z.boolean().optional(),
   parentToolCallId: z.string().optional(),
 });
 

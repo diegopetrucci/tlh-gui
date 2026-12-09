@@ -2516,7 +2516,9 @@ describe("pi subagent delegation translation", () => {
     );
     expect(progress[0]).toMatchObject({
       kind: "item.progress",
-      message: "- **developer** — continue now · running · 2 tools",
+      message:
+        "- **developer** — continue now · running · 2 tools\n  - thinking…",
+      replace: true,
     });
     const close = translator.translate(
       sdkMessage({
@@ -2594,6 +2596,7 @@ describe("pi subagent delegation translation", () => {
     ]);
     expect(single[1]).toMatchObject({
       message: "- **a** — do \\*it\\* · pending",
+      replace: true,
     });
     const parallel = run({
       tasks: [
@@ -2604,6 +2607,7 @@ describe("pi subagent delegation translation", () => {
     expect(parallel[1]).toMatchObject({
       kind: "item.progress",
       message: "- **a** — x · pending\n- **b** — y · pending",
+      replace: true,
     });
     expect(run({ agent: "a", task: "t", async: true })).toHaveLength(1);
     expect(
@@ -2764,11 +2768,13 @@ describe("pi subagent delegation translation", () => {
       });
       expect(delta).toMatchObject({
         message: [
-          "- **web-scout** — Find docs · running `read` · 3 tools",
+          "- **web-scout** — Find docs · running · 3 tools",
+          "  - `read`",
           `- **librarian** — ${"x".repeat(79)}… · done · 1 tool`,
           "- **a** — t · failed: boom",
           "- **b** · pending",
           "- **c** — t · running",
+          "  - thinking…",
         ].join("\n"),
       });
     });
@@ -2795,8 +2801,10 @@ describe("pi subagent delegation translation", () => {
       });
       expect(delta).toMatchObject({
         message: [
-          "- **we\\*b \\_scout** — Check \\*exports\\* \\[x\\]\\(y\\) · running `re ad`",
-          "- **a** — \\# head \\<b\\> · running ``` `a``b` ```",
+          "- **we\\*b \\_scout** — Check \\*exports\\* \\[x\\]\\(y\\) · running",
+          "  - `re ad`",
+          "- **a** — \\# head \\<b\\> · running",
+          "  - ``` `a``b` ```",
           "- **b** · failed: bad \\`x\\` \\| \\~y\\~",
         ].join("\n"),
       });
@@ -2821,13 +2829,330 @@ describe("pi subagent delegation translation", () => {
       });
     });
 
-    it("leaves non-subagent progress unchanged", () => {
+    it("leaves non-subagent progress unchanged and without replace", () => {
+      const delta = progressMessage("other", {
+        content: [{ type: "text", text: "raw" }],
+        details: { progress: [{ agent: "a", status: "running" }] },
+      });
+      expect(delta).toMatchObject({ message: "raw" });
+      expect(delta).not.toHaveProperty("replace");
+    });
+
+    it("marks every subagent progress update as replace, including the raw fallback", () => {
       expect(
-        progressMessage("other", {
-          content: [{ type: "text", text: "raw" }],
+        progressMessage("subagent", {
           details: { progress: [{ agent: "a", status: "running" }] },
         }),
-      ).toMatchObject({ message: "raw" });
+      ).toMatchObject({ replace: true });
+      expect(
+        progressMessage("subagent", {
+          content: [{ type: "text", text: "raw" }],
+        }),
+      ).toMatchObject({ message: "raw", replace: true });
+    });
+
+    function runningMessage(
+      child: Record<string, unknown>,
+      extra: Record<string, unknown> = {},
+    ) {
+      const delta = progressMessage("subagent", {
+        details: {
+          progress: [{ agent: "developer", task: "Do it", ...child }],
+          ...extra,
+        },
+      });
+      return delta?.kind === "item.progress" ? delta.message : undefined;
+    }
+
+    it("shows the ticket and the current command under a running child", () => {
+      expect(
+        runningMessage(
+          {
+            status: "running",
+            index: 0,
+            toolCount: 7,
+            currentTool: "bash",
+            currentToolArgs: "git status --short",
+          },
+          {
+            results: [
+              {
+                progress: { index: 0 },
+                tkTicket: { id: "tgm-1", title: "Fix *it*" },
+              },
+            ],
+          },
+        ),
+      ).toBe(
+        [
+          "- **developer** — Do it · running · 7 tools",
+          "  - ticket: Fix \\*it\\*",
+          "  - `bash: git status --short`",
+        ].join("\n"),
+      );
+    });
+
+    it("shows the tool name alone when args are empty", () => {
+      expect(
+        runningMessage({
+          status: "running",
+          currentTool: "read",
+          currentToolArgs: "",
+        }),
+      ).toBe("- **developer** — Do it · running\n  - `read`");
+    });
+
+    it("shows thinking when a running child has no current tool", () => {
+      expect(runningMessage({ status: "running" })).toBe(
+        "- **developer** — Do it · running\n  - thinking…",
+      );
+    });
+
+    it.each([
+      ["needs_attention", "needs attention"],
+      ["active_long_running", "active but long-running"],
+    ])("appends the %s activity label", (activityState, label) => {
+      expect(
+        runningMessage({
+          status: "running",
+          activityState,
+          currentTool: "bash",
+          currentToolArgs: "sleep 9",
+        }),
+      ).toBe(
+        `- **developer** — Do it · running\n  - \`bash: sleep 9\` · ${label}`,
+      );
+      expect(runningMessage({ status: "running", activityState })).toBe(
+        `- **developer** — Do it · running\n  - ${label}`,
+      );
+    });
+
+    it("collapses and truncates long multiline commands", () => {
+      const message = runningMessage({
+        status: "running",
+        currentTool: "bash",
+        currentToolArgs: `echo   one\n\ttwo ${"x".repeat(200)}`,
+      });
+      const activity = message?.split("\n")[1];
+      expect(activity).toBeDefined();
+      expect(activity?.startsWith("  - `bash: echo one two xxx")).toBe(true);
+      expect(activity?.endsWith("…`")).toBe(true);
+      expect(activity).not.toMatch(/\s{2}two/);
+      expect(activity?.length).toBe("  - `".length + 100 + "`".length);
+    });
+
+    it("keeps backticks in args valid inline code", () => {
+      expect(
+        runningMessage({
+          status: "running",
+          currentTool: "bash",
+          currentToolArgs: "echo `date` ``x``",
+        }),
+      ).toBe(
+        "- **developer** — Do it · running\n  - ``` bash: echo `date` ``x`` ```",
+      );
+    });
+
+    it("matches tickets to the right child by progress index", () => {
+      const delta = progressMessage("subagent", {
+        details: {
+          progress: [
+            { agent: "a", task: "t1", status: "running", index: 0 },
+            { agent: "b", task: "t2", status: "running", index: 1 },
+            { agent: "c", task: "t3", status: "running" },
+          ],
+          results: [
+            { progress: { index: 1 }, tkTicket: { title: "Second" } },
+            { progress: { index: 5 }, tkTicket: { title: "Orphan" } },
+            { progress: { index: 0 } },
+            "junk",
+          ],
+        },
+      });
+      expect(delta).toMatchObject({
+        message: [
+          "- **a** — t1 · running",
+          "  - thinking…",
+          "- **b** — t2 · running",
+          "  - ticket: Second",
+          "  - thinking…",
+          "- **c** — t3 · running",
+          "  - thinking…",
+        ].join("\n"),
+      });
+    });
+
+    it("gives done, failed and pending children no sub-lines", () => {
+      const delta = progressMessage("subagent", {
+        details: {
+          progress: [
+            {
+              agent: "a",
+              status: "completed",
+              index: 0,
+              currentTool: "bash",
+              activityState: "needs_attention",
+            },
+            { agent: "b", status: "failed", index: 1, error: "boom" },
+            { agent: "c", status: "pending", index: 2 },
+          ],
+          results: [0, 1, 2].map((index) => ({
+            progress: { index },
+            tkTicket: { title: "T" },
+          })),
+        },
+      });
+      expect(delta).toMatchObject({
+        message: "- **a** · done\n- **b** · failed: boom\n- **c** · pending",
+      });
+    });
+
+    it("renders a parallel update with mixed statuses", () => {
+      const delta = progressMessage("subagent", {
+        details: {
+          progress: [
+            {
+              agent: "developer",
+              task: "Build",
+              status: "running",
+              index: 0,
+              toolCount: 3,
+              currentTool: "bash",
+              currentToolArgs: "pnpm test",
+            },
+            {
+              agent: "reviewer",
+              task: "Review",
+              status: "completed",
+              index: 1,
+              toolCount: 1,
+            },
+            { agent: "scout", task: "Scan", status: "pending", index: 2 },
+          ],
+          results: [
+            { progress: { index: 0 }, tkTicket: { title: "Build it" } },
+          ],
+        },
+      });
+      expect(delta).toMatchObject({
+        message: [
+          "- **developer** — Build · running · 3 tools",
+          "  - ticket: Build it",
+          "  - `bash: pnpm test`",
+          "- **reviewer** — Review · done · 1 tool",
+          "- **scout** — Scan · pending",
+        ].join("\n"),
+        replace: true,
+      });
+    });
+
+    it("keeps running siblings' sub-lines when another child is detached", () => {
+      const delta = progressMessage("subagent", {
+        details: {
+          progress: [
+            {
+              agent: "reviewer",
+              task: "Review",
+              status: "detached",
+              index: 0,
+              toolCount: 2,
+              currentTool: "bash",
+              activityState: "needs_attention",
+            },
+            {
+              agent: "developer",
+              task: "Build",
+              status: "running",
+              index: 1,
+              toolCount: 3,
+              currentTool: "bash",
+              currentToolArgs: "pnpm test",
+            },
+          ],
+          results: [
+            { progress: { index: 0 }, tkTicket: { title: "Review it" } },
+            { progress: { index: 1 }, tkTicket: { title: "Build it" } },
+          ],
+        },
+      });
+      expect(delta).toMatchObject({
+        message: [
+          "- **reviewer** — Review · detached · 2 tools",
+          "- **developer** — Build · running · 3 tools",
+          "  - ticket: Build it",
+          "  - `bash: pnpm test`",
+        ].join("\n"),
+        replace: true,
+      });
+    });
+
+    it.each([
+      ["unknown activityState", { activityState: "bogus" }, "  - thinking…"],
+      ["non-string args", { currentToolArgs: 5 }, "  - thinking…"],
+      ["non-numeric index", { index: "0" }, "  - thinking…"],
+    ])("degrades %s to the plain row", (_name, extra, activity) => {
+      expect(
+        runningMessage(
+          { status: "running", ...extra },
+          { results: [{ progress: { index: "0" }, tkTicket: { title: 5 } }] },
+        ),
+      ).toBe(`- **developer** — Do it · running\n${activity}`);
+    });
+
+    it.each([
+      ["non-array results", "nope"],
+      ["malformed results", [{ progress: null, tkTicket: "x" }, null]],
+    ])("ignores %s without dropping the update", (_name, results) => {
+      expect(runningMessage({ status: "running", index: 0 }, { results })).toBe(
+        "- **developer** — Do it · running\n  - thinking…",
+      );
+    });
+
+    it("shows the sub-lines on resume rows too", () => {
+      const translator = createPiDeltaTranslator({
+        resolveModelContextWindow: builtinCatalogResolver,
+      });
+      translator.translate(
+        sdkMessage({
+          type: "tool_execution_start",
+          toolCallId: "call-r",
+          toolName: "subagent",
+          args: { action: "resume", id: "x", message: "keep going" },
+        }),
+      );
+      const deltas = translator.translate(
+        sdkMessage({
+          type: "tool_execution_update",
+          toolCallId: "call-r",
+          toolName: "subagent",
+          args: {},
+          partialResult: {
+            details: {
+              progress: [
+                {
+                  agent: "developer",
+                  task: "template",
+                  status: "running",
+                  index: 0,
+                  currentTool: "read",
+                  currentToolArgs: "a.ts",
+                },
+              ],
+              results: [
+                { progress: { index: 0 }, tkTicket: { title: "Resume me" } },
+              ],
+            },
+          },
+        }),
+      );
+      expect(deltas[0]).toMatchObject({
+        message: [
+          "- **developer** — keep going · running",
+          "  - ticket: Resume me",
+          "  - `read: a.ts`",
+        ].join("\n"),
+        replace: true,
+      });
     });
   });
 

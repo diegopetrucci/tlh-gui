@@ -84,6 +84,7 @@ interface PendingExecutionOutput {
   output: string;
   status?: ViewProviderExecutionMessage["status"];
   outputBuffer: VisibleTextBuffer;
+  latestReplace?: { showPartialLine: boolean };
 }
 
 type BufferedExecutionOutput = RunningExecCall | PendingExecutionOutput;
@@ -600,7 +601,8 @@ function applyExecutionOutputUpdate(
     setBufferedExecutionOutput(
       target,
       incoming.output,
-      isTerminalToolCallStatus(incoming.status),
+      incoming.showPartialLine === true ||
+        isTerminalToolCallStatus(incoming.status),
     );
     return;
   }
@@ -638,6 +640,13 @@ function upsertPendingExecutionOutput(
   }
 
   applyExecutionOutputUpdate(pending, incoming, appendOutput, replaceOutput);
+  if (replaceOutput && !appendOutput) {
+    pending.latestReplace = {
+      showPartialLine: incoming.showPartialLine === true,
+    };
+  } else {
+    delete pending.latestReplace;
+  }
   pending.sourceSeqEnd = Math.max(pending.sourceSeqEnd, meta.seq);
   pending.createdAt = Math.max(pending.createdAt, meta.createdAt);
   if (!pending.parentToolCallId && incoming.parentToolCallId) {
@@ -659,7 +668,16 @@ function applyPendingExecutionOutput(
     flushVisibleTextBuffer(pending.outputBuffer);
     syncBufferedExecutionOutput(pending);
   }
-  reconcilePendingExecutionOutput(call, pending);
+  if (pending.latestReplace) {
+    setRunningCallOutput(
+      call,
+      getVisibleTextBufferFullText(pending.outputBuffer),
+      pending.latestReplace.showPartialLine ||
+        isTerminalToolCallStatus(call.status),
+    );
+  } else {
+    reconcilePendingExecutionOutput(call, pending);
+  }
   call.sourceSeqStart = Math.min(call.sourceSeqStart, pending.sourceSeqStart);
   call.sourceSeqEnd = Math.max(call.sourceSeqEnd, pending.sourceSeqEnd);
   call.startedAt = Math.min(call.startedAt, pending.startedAt);

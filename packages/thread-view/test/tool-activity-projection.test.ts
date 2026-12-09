@@ -223,6 +223,44 @@ function applyCommandOutput(
   );
 }
 
+function delegationOutput(
+  output: string,
+  replace: boolean,
+): ExecutionOutputUpdate {
+  return {
+    callId: "delegation-1",
+    output,
+    status: "pending",
+    ...(replace ? { showPartialLine: true } : {}),
+  };
+}
+
+function beginDelegation(
+  state: ToolActivityProjectionState,
+  output: string,
+): void {
+  onExecBegin(
+    state,
+    eventMeta(1),
+    "thread-1",
+    "turn-1",
+    delegationUpdate({ output, status: "pending" }),
+  );
+}
+
+function applyDelegationProgress(
+  state: ToolActivityProjectionState,
+  args: { output: string; replace: boolean; seq: number },
+): void {
+  onExecOutput(
+    state,
+    eventMeta(args.seq),
+    delegationOutput(args.output, args.replace),
+    undefined,
+    args.replace ? true : undefined,
+  );
+}
+
 function finalizedCommandStatusAfterError(
   status: CommandStatus,
 ): CommandStatus[] {
@@ -411,6 +449,157 @@ describe("tool activity projection", () => {
 
     expect(commandMessages(state).map((message) => message.output)).toEqual([
       "after reset\n",
+    ]);
+  });
+
+  it("keeps the longer running row text when a shorter progress update has no replace flag", () => {
+    const state = createProjectionState();
+    const longText = "reviewing the implementation in depth";
+
+    beginDelegation(state, "");
+    applyDelegationProgress(state, {
+      output: longText,
+      replace: false,
+      seq: 2,
+    });
+    applyDelegationProgress(state, {
+      output: "thinking",
+      replace: false,
+      seq: 3,
+    });
+
+    expect(activeDelegationMessage(state)?.output).toBe(longText);
+  });
+
+  it("replaces a longer running row text with a shorter replace progress update", () => {
+    const state = createProjectionState();
+
+    beginDelegation(state, "");
+    applyDelegationProgress(state, {
+      output: "reviewing the implementation in depth",
+      replace: false,
+      seq: 2,
+    });
+    applyDelegationProgress(state, {
+      output: "thinking",
+      replace: true,
+      seq: 3,
+    });
+
+    expect(activeDelegationMessage(state)?.output).toBe("thinking");
+  });
+
+  it("replaces a longer history row text with a shorter replace progress update", () => {
+    const state = createProjectionState();
+    const longText = "reviewing the implementation in depth";
+
+    beginDelegation(state, "");
+    onExecEnd(
+      state,
+      eventMeta(2),
+      "thread-1",
+      "turn-1",
+      delegationUpdate({
+        completedAt: 2,
+        output: longText,
+        status: "completed",
+      }),
+    );
+    expect(activeDelegationMessage(state)).toBeNull();
+    applyDelegationProgress(state, {
+      output: "late",
+      replace: false,
+      seq: 3,
+    });
+    expect(delegationMessages(state)[0]?.output).toBe(longText);
+    applyDelegationProgress(state, {
+      output: "late",
+      replace: true,
+      seq: 4,
+    });
+
+    expect(delegationMessages(state)[0]?.output).toBe("late");
+  });
+
+  it("replaces pending output that arrives before the call begins", () => {
+    const state = createProjectionState();
+
+    applyDelegationProgress(state, {
+      output: "a long first progress update",
+      replace: false,
+      seq: 1,
+    });
+    applyDelegationProgress(state, {
+      output: "short",
+      replace: true,
+      seq: 2,
+    });
+    beginDelegation(state, "");
+
+    expect(activeDelegationMessage(state)?.output).toBe("short");
+
+    onExecEnd(
+      state,
+      eventMeta(3),
+      "thread-1",
+      "turn-1",
+      delegationUpdate({ completedAt: 3, status: "completed" }),
+    );
+
+    expect(delegationMessages(state).map((message) => message.output)).toEqual([
+      "short",
+    ]);
+  });
+
+  it("applies pending replace output over non-empty begin output", () => {
+    const state = createProjectionState();
+
+    applyDelegationProgress(state, {
+      output: "thinking",
+      replace: true,
+      seq: 1,
+    });
+    beginDelegation(state, "start text that is longer than the update");
+
+    expect(activeDelegationMessage(state)?.output).toBe("thinking");
+
+    onExecEnd(
+      state,
+      eventMeta(3),
+      "thread-1",
+      "turn-1",
+      delegationUpdate({ completedAt: 3, status: "completed" }),
+    );
+
+    expect(delegationMessages(state).map((message) => message.output)).toEqual([
+      "thinking",
+    ]);
+  });
+
+  it("keeps pending output that arrives before the call begins when a shorter update has no replace flag", () => {
+    const state = createProjectionState();
+
+    applyDelegationProgress(state, {
+      output: "a long first progress update",
+      replace: false,
+      seq: 1,
+    });
+    applyDelegationProgress(state, {
+      output: "short",
+      replace: false,
+      seq: 2,
+    });
+    beginDelegation(state, "");
+    onExecEnd(
+      state,
+      eventMeta(3),
+      "thread-1",
+      "turn-1",
+      delegationUpdate({ completedAt: 3, status: "completed" }),
+    );
+
+    expect(delegationMessages(state).map((message) => message.output)).toEqual([
+      "a long first progress update",
     ]);
   });
 

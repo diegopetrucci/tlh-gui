@@ -76,6 +76,7 @@
       "message": "optional",
       "snapshot": "optional",
       "flush": "optional",
+      "replace": "optional",
       "providerTurnId": "optional",
       "noTurnFallback": "optional"
     },

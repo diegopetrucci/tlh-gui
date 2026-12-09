@@ -348,11 +348,24 @@ const piSubagentProgressEntrySchema = z
   .object({
     agent: z.string().trim().min(1),
     task: z.string().optional(),
-    status: z.enum(["pending", "running", "completed", "failed"]),
+    status: z.enum(["pending", "running", "completed", "failed", "detached"]),
     currentTool: z.string().optional(),
+    currentToolArgs: z.string().optional().catch(undefined),
+    activityState: z
+      .enum(["needs_attention", "active_long_running"])
+      .optional()
+      .catch(undefined),
+    index: z.number().optional().catch(undefined),
     toolCount: z.number().optional(),
     durationMs: z.number().optional(),
     error: z.string().optional(),
+  })
+  .passthrough();
+
+const piSubagentResultTicketSchema = z
+  .object({
+    progress: z.object({ index: z.number() }).passthrough(),
+    tkTicket: z.object({ title: z.string() }).passthrough(),
   })
   .passthrough();
 
@@ -361,6 +374,7 @@ const piSubagentPartialResultSchema = z
     details: z
       .object({
         progress: z.array(piSubagentProgressEntrySchema).min(1),
+        results: z.array(z.unknown()).optional().catch(undefined),
       })
       .passthrough(),
   })
@@ -412,6 +426,7 @@ function formatPiSubagentParallelTitle(agents: string[]): string {
 }
 
 const PI_SUBAGENT_TASK_MAX_CHARS = 80;
+const PI_SUBAGENT_ACTIVITY_MAX_CHARS = 100;
 
 function truncateText(text: string, maxChars: number): string {
   return text.length > maxChars ? `${text.slice(0, maxChars - 1)}…` : text;
@@ -442,16 +457,62 @@ interface PiSubagentRowEntry {
   task?: string | undefined;
   status: PiSubagentProgressEntry["status"];
   currentTool?: string | undefined;
+  currentToolArgs?: string | undefined;
+  activityState?: PiSubagentProgressEntry["activityState"];
+  ticketTitle?: string | undefined;
   toolCount?: number | undefined;
   error?: string | undefined;
 }
 
-function formatPiSubagentBullet(child: PiSubagentRowEntry): string {
-  const agent = escapeMarkdownText(collapseWhitespace(child.agent));
-  const currentTool =
+function formatPiSubagentActivityLine(child: PiSubagentRowEntry): string {
+  const tool =
     child.currentTool === undefined
       ? ""
       : collapseWhitespace(child.currentTool);
+  const args =
+    child.currentToolArgs === undefined
+      ? ""
+      : collapseWhitespace(child.currentToolArgs);
+  const stateLabel =
+    child.activityState === "needs_attention"
+      ? "needs attention"
+      : child.activityState === "active_long_running"
+        ? "active but long-running"
+        : undefined;
+  let base: string | undefined;
+  if (tool.length > 0) {
+    base = formatInlineCode(
+      truncateText(
+        args.length === 0 ? tool : `${tool}: ${args}`,
+        PI_SUBAGENT_ACTIVITY_MAX_CHARS,
+      ),
+    );
+  } else if (stateLabel === undefined) {
+    base = "thinking…";
+  }
+  return [base, stateLabel]
+    .filter((part): part is string => part !== undefined)
+    .join(" · ");
+}
+
+function formatPiSubagentSubLines(child: PiSubagentRowEntry): string[] {
+  if (child.status !== "running") {
+    return [];
+  }
+  const lines: string[] = [];
+  const ticket =
+    child.ticketTitle === undefined
+      ? ""
+      : collapseWhitespace(child.ticketTitle);
+  if (ticket.length > 0) {
+    lines.push(`  - ticket: ${escapeMarkdownText(ticket)}`);
+  }
+  lines.push(`  - ${formatPiSubagentActivityLine(child)}`);
+  return lines;
+}
+
+function formatPiSubagentBullet(child: PiSubagentRowEntry): string {
+  const agent = escapeMarkdownText(collapseWhitespace(child.agent));
   const rawTaskLine = firstNonEmptyLine(child.task);
   const taskLine =
     rawTaskLine === undefined
@@ -462,10 +523,7 @@ function formatPiSubagentBullet(child: PiSubagentRowEntry): string {
   let status: string;
   switch (child.status) {
     case "running":
-      status =
-        currentTool.length === 0
-          ? "running"
-          : `running ${formatInlineCode(currentTool)}`;
+      status = "running";
       break;
     case "completed":
       status = "done";
@@ -481,6 +539,9 @@ function formatPiSubagentBullet(child: PiSubagentRowEntry): string {
     case "pending":
       status = "pending";
       break;
+    case "detached":
+      status = "detached";
+      break;
   }
   const parts = [
     `**${agent}**${taskLine === undefined ? "" : ` — ${taskLine}`}`,
@@ -491,7 +552,9 @@ function formatPiSubagentBullet(child: PiSubagentRowEntry): string {
       `${child.toolCount} ${child.toolCount === 1 ? "tool" : "tools"}`,
     );
   }
-  return `- ${parts.join(" · ")}`;
+  return [`- ${parts.join(" · ")}`, ...formatPiSubagentSubLines(child)].join(
+    "\n",
+  );
 }
 
 function formatPiSubagentBullets(children: PiSubagentRowEntry[]): string {
@@ -500,9 +563,24 @@ function formatPiSubagentBullets(children: PiSubagentRowEntry[]): string {
 
 function parsePiSubagentProgress(
   partialResult: unknown,
-): PiSubagentProgressEntry[] | undefined {
+): PiSubagentRowEntry[] | undefined {
   const parsed = piSubagentPartialResultSchema.safeParse(partialResult);
-  return parsed.success ? parsed.data.details.progress : undefined;
+  if (!parsed.success) {
+    return undefined;
+  }
+  const { progress, results } = parsed.data.details;
+  const ticketTitles = new Map<number, string>();
+  for (const result of results ?? []) {
+    const ticket = piSubagentResultTicketSchema.safeParse(result);
+    if (ticket.success) {
+      ticketTitles.set(ticket.data.progress.index, ticket.data.tkTicket.title);
+    }
+  }
+  return progress.map((child) => {
+    const ticketTitle =
+      child.index === undefined ? undefined : ticketTitles.get(child.index);
+    return ticketTitle === undefined ? child : { ...child, ticketTitle };
+  });
 }
 
 interface PiSubagentResumeInfo {
@@ -1868,6 +1946,7 @@ export function createPiDeltaTranslator(
                   key,
                   message: subagent.seedProgress,
                   flush: true,
+                  replace: true,
                 },
               ]),
         ];
@@ -1984,6 +2063,7 @@ export function createPiDeltaTranslator(
               (piEvent.data.toolName === "subagent"
                 ? formatPiSubagentUpdate(started, piEvent.data.partialResult)
                 : undefined) ?? extractPiToolProgressText(piEvent.data),
+            ...(piEvent.data.toolName === "subagent" ? { replace: true } : {}),
             noTurnFallback: noTurnFallbackFor(piEvent.data, context),
           },
         ];

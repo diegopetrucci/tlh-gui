@@ -110,6 +110,7 @@ export interface ExecutionOutputUpdate {
   output: string;
   status?: EventProjectionToolCallMessage["status"];
   parentToolCallId?: string;
+  showPartialLine?: boolean;
 }
 
 type ExecLifecycleEvent =
@@ -263,6 +264,8 @@ export function parseToolCallLifecycleEvent(
     decoded.type === "item/toolCall/progress" ||
     decoded.type === "item/mcpToolCall/progress"
   ) {
+    const replace =
+      decoded.type === "item/toolCall/progress" && decoded.replace === true;
     return {
       kind: "output",
       output: {
@@ -270,7 +273,9 @@ export function parseToolCallLifecycleEvent(
         output: decoded.message ?? "Progress update",
         status: "pending",
         ...(parentToolCallId ? { parentToolCallId } : {}),
+        ...(replace ? { showPartialLine: true } : {}),
       },
+      ...(replace ? { replaceOutput: true } : {}),
     };
   }
 

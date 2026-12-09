@@ -1587,6 +1587,11 @@ export function createDeltaAssembler(
             );
             return;
           }
+          const supersededEvent = state.pendingProgressByKey.get(keyStr)?.event;
+          const supersedesReplace =
+            supersededEvent?.type === "item/toolCall/progress" &&
+            supersededEvent.replace === true;
+          const replace = supersedesReplace ? true : delta.replace;
           event = {
             type: "item/toolCall/progress",
             threadId: UNSTAMPED_THREAD_ID,
@@ -1594,6 +1599,7 @@ export function createDeltaAssembler(
             scope: turnScope(turnId),
             itemId: bbItemId,
             ...(delta.message === undefined ? {} : { message: delta.message }),
+            ...(replace === undefined ? {} : { replace }),
             ...(parentToolCallId === undefined ? {} : { parentToolCallId }),
           };
         }

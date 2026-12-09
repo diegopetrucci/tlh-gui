@@ -2260,6 +2260,190 @@ describe("delta assembler background tasks and progress policy", () => {
     ]);
   });
 
+  it("carries the replace flag onto emitted tool progress and omits it otherwise", () => {
+    const { assembler, advance } = createClockedAssembler();
+    assemble(
+      assembler,
+      { kind: "turn.open" },
+      {
+        kind: "item.open",
+        key: { providerItemId: "tool-1" },
+        item: { type: "tool", tool: "read" },
+      },
+    );
+    advance(600);
+    const withReplace = assemble(assembler, {
+      kind: "item.progress",
+      key: { providerItemId: "tool-1" },
+      message: "shrunk",
+      replace: true,
+    });
+    expect(withReplace).toEqual([
+      expect.objectContaining({
+        type: "item/toolCall/progress",
+        message: "shrunk",
+        replace: true,
+      }),
+    ]);
+
+    advance(600);
+    const withoutReplace = assemble(assembler, {
+      kind: "item.progress",
+      key: { providerItemId: "tool-1" },
+      message: "plain",
+    });
+    expect(withoutReplace).toHaveLength(1);
+    expect(withoutReplace[0]).not.toHaveProperty("replace");
+  });
+
+  it("keeps the latest throttled progress event's replace flag when it flushes", () => {
+    const { assembler, advance } = createClockedAssembler();
+    assemble(
+      assembler,
+      { kind: "turn.open" },
+      {
+        kind: "item.open",
+        key: { providerItemId: "tool-1" },
+        item: { type: "tool", tool: "read" },
+      },
+    );
+    advance(100);
+    expect(
+      assemble(assembler, {
+        kind: "item.progress",
+        key: { providerItemId: "tool-1" },
+        message: "first",
+        replace: true,
+      }),
+    ).toEqual([]);
+    advance(100);
+    expect(
+      assemble(assembler, {
+        kind: "item.progress",
+        key: { providerItemId: "tool-1" },
+        message: "second",
+        replace: true,
+      }),
+    ).toEqual([]);
+    advance(600);
+    const flushedReplace = assemble(assembler, {
+      kind: "turn.boundary",
+      status: "completed",
+    });
+    expect(flushedReplace[0]).toMatchObject({
+      type: "item/toolCall/progress",
+      message: "second",
+      replace: true,
+    });
+
+    advance(600);
+    assemble(assembler, { kind: "turn.open" });
+    assemble(assembler, {
+      kind: "item.progress",
+      key: { providerItemId: "tool-1" },
+      message: "third",
+      replace: true,
+    });
+    advance(100);
+    assemble(assembler, {
+      kind: "item.progress",
+      key: { providerItemId: "tool-1" },
+      message: "fourth",
+    });
+    advance(600);
+    const flushedPlain = assemble(assembler, {
+      kind: "turn.boundary",
+      status: "completed",
+    });
+    expect(flushedPlain[0]).toMatchObject({
+      type: "item/toolCall/progress",
+      message: "fourth",
+    });
+    expect(flushedPlain[0]).not.toHaveProperty("replace");
+  });
+
+  it("keeps replace sticky when a plain progress event supersedes a queued replace", () => {
+    const { assembler, advance } = createClockedAssembler();
+    assemble(
+      assembler,
+      { kind: "turn.open" },
+      {
+        kind: "item.open",
+        key: { providerItemId: "tool-1" },
+        item: { type: "tool", tool: "read" },
+      },
+    );
+    advance(100);
+    expect(
+      assemble(assembler, {
+        kind: "item.progress",
+        key: { providerItemId: "tool-1" },
+        message: "shrunk",
+        replace: true,
+      }),
+    ).toEqual([]);
+    advance(100);
+    expect(
+      assemble(assembler, {
+        kind: "item.progress",
+        key: { providerItemId: "tool-1" },
+        message: "plain",
+      }),
+    ).toEqual([]);
+    advance(600);
+    const flushed = assemble(assembler, {
+      kind: "turn.boundary",
+      status: "completed",
+    });
+    expect(flushed[0]).toMatchObject({
+      type: "item/toolCall/progress",
+      message: "plain",
+      replace: true,
+    });
+  });
+
+  it("keeps replace sticky when a flushed plain progress event supersedes a queued replace", () => {
+    const { assembler, advance } = createClockedAssembler();
+    assemble(
+      assembler,
+      { kind: "turn.open" },
+      {
+        kind: "item.open",
+        key: { providerItemId: "tool-1" },
+        item: { type: "tool", tool: "read" },
+      },
+    );
+    advance(100);
+    expect(
+      assemble(assembler, {
+        kind: "item.progress",
+        key: { providerItemId: "tool-1" },
+        message: "shrunk",
+        replace: true,
+      }),
+    ).toEqual([]);
+    advance(100);
+    const emitted = assemble(assembler, {
+      kind: "item.progress",
+      key: { providerItemId: "tool-1" },
+      message: "plain",
+      flush: true,
+    });
+    expect(emitted).toEqual([
+      expect.objectContaining({
+        type: "item/toolCall/progress",
+        message: "plain",
+        replace: true,
+      }),
+    ]);
+    advance(600);
+    expect(
+      assemble(assembler, { kind: "turn.boundary", status: "completed" }),
+    ).not.toContainEqual(
+      expect.objectContaining({ type: "item/toolCall/progress" }),
+    );
+  });
+
   it("keeps background-task ids across LRU pressure (open items pin the thread)", () => {
     const { assembler } = createClockedAssembler();
     assemble(
