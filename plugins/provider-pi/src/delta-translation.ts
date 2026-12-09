@@ -795,6 +795,7 @@ export interface PiDetachedRunAssociation {
   readonly candidate: {
     readonly asyncId: string;
     readonly mode: DetachedRunMode;
+    readonly agents: readonly string[];
   };
   readonly toolCallId: string | null;
   readonly eligible: boolean;
@@ -856,7 +857,13 @@ function detachedRunFamilyId(asyncId: string): string {
   return `${PI_DETACHED_RUN_FAMILY_PREFIX}${detachedRunIdentity(asyncId)}`;
 }
 
-function detachedRunDescription(mode: DetachedRunMode): string {
+function detachedRunDescription(
+  mode: DetachedRunMode,
+  agents: readonly string[],
+): string {
+  if (agents.length > 0) {
+    return formatPiSubagentParallelTitle([...agents]);
+  }
   return mode === "parallel"
     ? "TLH detached parallel subagent run"
     : "TLH detached subagent run";
@@ -1243,7 +1250,10 @@ export function createPiDeltaTranslator(
             asyncId: association.candidate.asyncId,
             mode: association.candidate.mode,
             familyId,
-            description: detachedRunDescription(association.candidate.mode),
+            description: detachedRunDescription(
+              association.candidate.mode,
+              association.candidate.agents,
+            ),
             toolCallId: association.toolCallId,
             providerItemId: detachedRunProviderItemId(
               familyId,
@@ -1298,7 +1308,10 @@ export function createPiDeltaTranslator(
           asyncId,
           mode: association.candidate.mode,
           familyId,
-          description: detachedRunDescription(association.candidate.mode),
+          description: detachedRunDescription(
+            association.candidate.mode,
+            association.candidate.agents,
+          ),
           toolCallId: association.toolCallId,
           providerItemId: detachedRunProviderItemId(
             familyId,

@@ -242,7 +242,7 @@ it("settles a TLH detached-launch command handled without a run and keeps the la
   expect(h.control.pendingRunSettlements).toHaveLength(0);
   expect(h.session.getDetachedRunAssociations()).toEqual([
     expect.objectContaining({
-      candidate: { asyncId: "run-1", mode: "single" },
+      candidate: { asyncId: "run-1", mode: "single", agents: [] },
       toolCallId: "call-run-1",
       eligible: true,
     }),
