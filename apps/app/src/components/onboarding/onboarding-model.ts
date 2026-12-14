@@ -36,8 +36,14 @@ export interface TerminalConnectFlow {
   failure: RegExp;
 }
 
+const SLASH_LOGIN_FLOW: TerminalConnectFlow = {
+  input: "/login\r",
+  failure: /Error: Failed to login to /u,
+};
+
 const TERMINAL_CONNECT_FLOWS: Readonly<Record<string, TerminalConnectFlow>> = {
-  pi: { input: "/login\r", failure: /Error: Failed to login to /u },
+  pi: SLASH_LOGIN_FLOW,
+  tlh: SLASH_LOGIN_FLOW,
 };
 
 export function terminalConnectFlow(

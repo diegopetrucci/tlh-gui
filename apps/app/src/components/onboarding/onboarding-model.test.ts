@@ -565,12 +565,21 @@ describe("Pi's sign-in", () => {
     );
   });
 
-  it("sees a failed sign-in although Pi keeps running at its prompt", () => {
-    const flow = terminalConnectFlow("pi");
-    if (flow === null) throw new Error("Pi has no connect flow");
+  it.each(["pi", "tlh"])(
+    "sees a failed sign-in although %s keeps running at its prompt",
+    (providerId) => {
+      const flow = terminalConnectFlow(providerId);
+      if (flow === null) throw new Error(`${providerId} has no connect flow`);
 
-    expect(connectFlowFailed(flow, PI_LOGIN_OUTPUT)).toBe(false);
-    expect(connectFlowFailed(flow, PI_LOGIN_FAILED_OUTPUT)).toBe(true);
+      expect(flow.input).toBe("/login\r");
+      expect(connectFlowFailed(flow, PI_LOGIN_OUTPUT)).toBe(false);
+      expect(connectFlowFailed(flow, PI_LOGIN_FAILED_OUTPUT)).toBe(true);
+    },
+  );
+
+  it("shares one flow between pi and tlh and defers tlh-main", () => {
+    expect(terminalConnectFlow("tlh")).toBe(terminalConnectFlow("pi"));
+    expect(terminalConnectFlow("tlh-main")).toBeNull();
   });
 });
 

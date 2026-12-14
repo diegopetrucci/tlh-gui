@@ -2,6 +2,11 @@
 
 ## Unreleased (tlh-gui)
 
+### Setup guide
+
+- Sign in to TLH from the setup guide now types `/login` in the terminal for you, as it already did for Pi, and the sign-in and expired-session hints tell you to run the command and then type `/login`.
+- The guide types `/login` once, shortly after the terminal first prints, so a prompt before the editor (such as Pi's migration "Press any key") can swallow it; type `/login` in the visible terminal then. Sign in only appears while TLH has no signed-in provider, so adding a second provider still needs the terminal.
+
 ### On-device dictation
 
 - Voice input can now transcribe on your Mac with a bundled plugin, so dictation works without a provider that offers it: Whisper large-v3-turbo runs through whisper.cpp with the Metal backend, audio never leaves the machine, and nothing about the audio, the prompt or the transcript is logged. It needs a one-time download of about 575 MB of models, from Settings > Plugins > On-device dictation, the command palette, or `bb dictation download`; `bb dictation status` reports whether it can transcribe yet and `bb dictation remove` deletes the models. The download resumes after an interruption and both files are checked against pinned SHA-256 digests before use.

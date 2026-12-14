@@ -13,8 +13,8 @@ const ICON_TINT = { light: "#6D5DFB", dark: "#6D5DFB" };
 function flavorStrings(flavor: PiFlavor): PluginProviderDeclaration["strings"] {
   const { loginCommand, displayName } = PI_BRIDGE_OPTIONS_BY_FLAVOR[flavor];
   return {
-    signInHint: `Run \`${loginCommand}\` on the machine to sign in.`,
-    expiredHint: `Your ${displayName} session expired. Run \`${loginCommand}\`, then reload.`,
+    signInHint: `Run \`${loginCommand}\` on the machine, then type \`/login\` to sign in.`,
+    expiredHint: `Your ${displayName} session expired. Run \`${loginCommand}\`, type \`/login\`, then reload.`,
     installUrl: flavor === "pi" ? "https://pi.dev" : TLH_INSTALL_URL,
     ...(flavor === "pi" ? { iconTint: ICON_TINT } : {}),
   };

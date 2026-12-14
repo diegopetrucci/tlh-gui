@@ -60,9 +60,13 @@ describe("piProviderDeclarations", () => {
         declaration.experimental_bridgeOptions,
       );
       expect(options?.piFlavor).toBe(declaration.id);
-      expect(declaration.strings?.signInHint).toContain(
-        `\`${options?.loginCommand}\``,
-      );
+      for (const hint of [
+        declaration.strings?.signInHint,
+        declaration.strings?.expiredHint,
+      ]) {
+        expect(hint).toContain(`\`${options?.loginCommand}\``);
+        expect(hint).toContain("`/login`");
+      }
     }
     expect(declarations[2]?.strings?.installUrl).toBe("https://pi.dev");
   });
