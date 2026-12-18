@@ -118,7 +118,7 @@ them when it starts, when it becomes active, and every five minutes.
 Open Settings → Machines and choose Add a machine. Run the generated one-line
 installer on the computer that should
 execute work. Choose Windows in the dialog for a PowerShell command; a Windows
-machine needs Node.js 22.23.4+, 24.22.1+, or 26.12.1+ and Git for Windows, and its daemon starts
+machine needs Node.js 22.23.4+, 24.22.1+, or 26.15.1+ and Git for Windows, and its daemon starts
 when you sign in to Windows. It installs and enrolls a host daemon; open the server through a
 Tailscale Serve URL before generating the installer; the loopback listener is
 not directly reachable from another machine. When the server URL is a loopback or unspecified address, the dialog does not show an

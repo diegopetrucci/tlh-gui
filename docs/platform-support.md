@@ -9,19 +9,20 @@
 - Windows via Ubuntu on WSL2
 - Windows 11 x64 native host (alpha)
 
-Node.js security floors: 22.23.4, 24.22.1, and 26.12.1 on their respective
-release lines. These include the [October 2026 security fixes](https://nodejs.org/en/blog/vulnerability/october-2026-security-releases),
+Node.js security floors: 22.23.4, 24.22.1, and 26.15.1 on their respective
+release lines. The Node 26 minimum includes the [JSON parser fix for CVE-2026-143945](https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability).
+These versions also include the [October 2026 security fixes](https://nodejs.org/en/blog/vulnerability/october-2026-security-releases),
 including the native Brotli decoder fix and the eMudhra CA distrust update.
 The installers and background service command reject older patches and the
-unsupported 23/25 release lines. Future majors above 26 retain the existing
-installer compatibility policy; they are not claimed to be tested.
+unsupported 23/25 release lines. The installers accept later stable majors and reject
+prereleases, including affected Node 27 alpha builds.
 
-The root package permits patched 22/24 and 26.12.1 or newer. The `bb-app` npm
+The root package permits patched 22/24 and 26.15.1 or newer. The `bb-app` npm
 `engines` field lists the three supported even release lines; npm normally
 surfaces an engine mismatch as a warning. Direct launcher execution and already-installed machine lifecycle commands
 also rely on the operator maintaining a patched runtime; these changes do not
 add a universal startup guard. `.nvmrc` and primary CI pin 22.23.4;
-compatibility smoke pins 24.22.1 and 26.12.1.
+compatibility smoke pins 24.22.1 and 26.15.1.
 
 ### Desktop security note (verified November 2026)
 
