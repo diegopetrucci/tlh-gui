@@ -55,6 +55,26 @@ function writeExecutable(path: string, contents: string): void {
 
 type Fixture = ReturnType<typeof createFixture>;
 
+async function writeAvailableDaemonPort(dataDir: string): Promise<void> {
+  let port: number;
+  do {
+    const reservation = createNetServer();
+    await new Promise<void>((resolve, reject) => {
+      reservation.once("error", reject);
+      reservation.listen(0, "127.0.0.1", resolve);
+    });
+    const address = reservation.address();
+    await new Promise<void>((resolve, reject) => {
+      reservation.close((error) => (error ? reject(error) : resolve()));
+    });
+    if (address === null || typeof address === "string") {
+      throw new Error("Expected a TCP port");
+    }
+    port = address.port;
+  } while (port === 38886 || port === 38887);
+  writeFileSync(join(dataDir, "host-daemon-port"), `${port}\n`);
+}
+
 function writeRestartingSystemdUser(fixture: Fixture): void {
   writeExecutable(join(fixture.binDir, "uname"), "#!/bin/sh\necho Linux\n");
   writeExecutable(
@@ -400,20 +420,7 @@ exec '${process.execPath}' "$@"
       join(fixture.homeDir, ".bb-machines", "owned"),
     );
     writeJoinedState({ ...fixture, dataDir });
-    const reservation = createNetServer();
-    await new Promise<void>((resolve, reject) => {
-      reservation.once("error", reject);
-      reservation.listen(0, "127.0.0.1", resolve);
-    });
-    const address = reservation.address();
-    if (address === null || typeof address === "string") {
-      throw new Error("Expected a TCP port");
-    }
-    const port = String(address.port);
-    await new Promise<void>((resolve, reject) => {
-      reservation.close((error) => (error ? reject(error) : resolve()));
-    });
-    writeFileSync(join(dataDir, "host-daemon-port"), `${port}\n`);
+    await writeAvailableDaemonPort(dataDir);
     const invocationPath = join(dataDir, "invocation");
     mkdirSync(join(dataDir, "npm", "bin"), { recursive: true });
     writeExecutable(
@@ -457,13 +464,13 @@ exec '${process.execPath}' "$@"
 
   it.each(["26.12.1", "26.15.0"])(
     "allows only owned cleanup on previously supported Node %s",
-    (version) => {
+    async (version) => {
       const fixture = createFixture();
       const root = join(fixture.homeDir, ".bb-machines", "owned");
       mkdirSync(root, { recursive: true });
       const dataDir = realpathSync(root);
       writeJoinedState({ ...fixture, dataDir });
-      writeFileSync(join(dataDir, "host-daemon-port"), "40000\n");
+      await writeAvailableDaemonPort(dataDir);
       writeExecutable(
         join(fixture.binDir, "uname"),
         "#!/bin/sh\necho Darwin\n",
