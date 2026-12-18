@@ -182,6 +182,11 @@ and CLI service install checks enforce the corresponding branch floors. The
 runtime-security test is a source-level guard for those floors and pins:
 `packages/scripts/test/runtime-security.test.mjs`.
 
+The POSIX installer preserves ownership-checked stop and uninstall for
+previously supported stable Node 26 builds. On those builds it waits for
+the local port to close without parsing daemon JSON. Keep the exception
+limited to cleanup and test it in `apps/server/test/app/install-machine-script.test.ts`.
+
 The existing runtime-security workflow-pin exception is deliberate: relevant
 fork-controlled workflows retain the patched Node floors rather than claiming
 that every upstream workflow is byte-identical. Keep the exception and record

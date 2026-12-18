@@ -248,6 +248,15 @@ run_lifecycle() {
         }).catch(() => process.exit(1));
     ' "$host_daemon_port" "$host_id" "$server_url" >/dev/null 2>&1
   }
+  daemon_still_running() {
+    if [ "$node_supported" = yes ]; then daemon_matches; return; fi
+    node -e '
+      const socket = require("node:net").connect(Number(process.argv[1]), "127.0.0.1");
+      socket.once("connect", () => process.exit(0));
+      socket.once("error", (error) => process.exit(error.code === "ECONNREFUSED" ? 1 : 0));
+      socket.setTimeout(750, () => process.exit(0));
+    ' "$host_daemon_port"
+  }
   pid_file="$data_dir/install-daemon.pid"
   daemon_pid=
   if [ -f "$pid_file" ]; then daemon_pid=$(sed -n '1p' "$pid_file"); fi
@@ -296,7 +305,7 @@ run_lifecycle() {
   if owned_pid; then kill "$daemon_pid"; fi
   lifecycle_attempt=0
   while [ "$lifecycle_attempt" -lt 80 ]; do
-    if ! daemon_matches && ! owned_pid; then break; fi
+    if ! daemon_still_running && ! owned_pid; then break; fi
     lifecycle_attempt=$((lifecycle_attempt + 1))
     sleep 0.25
   done
@@ -340,6 +349,30 @@ while [ "$#" -gt 0 ]; do
       ;;
   esac
 done
+
+if ! command -v node >/dev/null 2>&1; then
+  fail_step "bb-app requires Node.js 22.23.4+, 24.22.1+, or 26.15.1+, but node is not on PATH."
+  exit 1
+fi
+node_version=$(node -p 'process.versions.node')
+node_supported=$(node -e '
+  const [major, minor, patch] = process.versions.node.split(".").map(Number);
+  const supported = (major > 26 && /^\d+\.\d+\.\d+$/u.test(process.versions.node)) ||
+    (major === 22 && (minor > 23 || (minor === 23 && patch >= 4))) ||
+    (major === 24 && (minor > 22 || (minor === 22 && patch >= 1))) ||
+    (major === 26 && (minor > 15 || (minor === 15 && patch >= 1)));
+  process.exit(supported ? 0 : 1);
+' && echo yes || echo no)
+if [ "$node_supported" != yes ] && ! node -e '
+  const [action, version] = process.argv.slice(1);
+  const [major, minor, patch] = version.split(".").map(Number);
+  const cleanup = action === "stop" || action === "uninstall";
+  const previous = major === 26 && (minor > 12 || (minor === 12 && patch >= 1));
+  process.exit(cleanup && previous && /^\d+\.\d+\.\d+$/u.test(version) ? 0 : 1);
+' "$lifecycle_action" "$node_version"; then
+  fail_step "Node.js $node_version is too old; bb-app requires Node.js 22.23.4+, 24.22.1+, or 26.15.1+."
+  exit 1
+fi
 
 if [ -n "$lifecycle_action" ]; then
   [ -z "$bootstrap_env$requested_host_daemon_port" ] || usage
@@ -390,23 +423,6 @@ case "$(uname -s)" in
     ;;
 esac
 
-if ! command -v node >/dev/null 2>&1; then
-  fail_step "bb-app requires Node.js 22.23.4+, 24.22.1+, or 26.15.1+, but node is not on PATH."
-  exit 1
-fi
-node_version=$(node -p 'process.versions.node')
-node_supported=$(node -e '
-  const [major, minor, patch] = process.versions.node.split(".").map(Number);
-  const supported = (major > 26 && /^\d+\.\d+\.\d+$/u.test(process.versions.node)) ||
-    (major === 22 && (minor > 23 || (minor === 23 && patch >= 4))) ||
-    (major === 24 && (minor > 22 || (minor === 22 && patch >= 1))) ||
-    (major === 26 && (minor > 15 || (minor === 15 && patch >= 1)));
-  process.exit(supported ? 0 : 1);
-' && echo yes || echo no)
-if [ "$node_supported" != yes ]; then
-  fail_step "Node.js $node_version is too old; bb-app requires Node.js 22.23.4+, 24.22.1+, or 26.15.1+."
-  exit 1
-fi
 node_bin=$(command -v node)
 fnm_session_dir=${node_bin%/bin/node}
 case "${fnm_session_dir%/*}" in
