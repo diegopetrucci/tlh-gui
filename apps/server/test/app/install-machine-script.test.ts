@@ -438,6 +438,90 @@ exec '${process.execPath}' "$@"
     ]);
   });
 
+  it.each(["26.12.0", "26.15.0-rc.1", "27.0.0-alpha.0.3.0"])(
+    "keeps rejecting unsupported Node %s for cleanup",
+    (version) => {
+      const fixture = createFixture();
+      const preload = join(fixture.homeDir, "version.cjs");
+      writeFileSync(
+        preload,
+        `Object.defineProperty(process.versions, "node", { value: "${version}" });`,
+      );
+      const result = runScript(["--stop", "--host-id", "host-test"], fixture, {
+        NODE_OPTIONS: `--require="${preload}"`,
+      });
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("26.15.1+");
+    },
+  );
+
+  it.each(["26.12.1", "26.15.0"])(
+    "allows only owned cleanup on previously supported Node %s",
+    (version) => {
+      const fixture = createFixture();
+      const root = join(fixture.homeDir, ".bb-machines", "owned");
+      mkdirSync(root, { recursive: true });
+      const dataDir = realpathSync(root);
+      writeJoinedState({ ...fixture, dataDir });
+      writeFileSync(join(dataDir, "host-daemon-port"), "40000\n");
+      writeExecutable(
+        join(fixture.binDir, "uname"),
+        "#!/bin/sh\necho Darwin\n",
+      );
+      const agentDir = join(fixture.homeDir, "Library", "LaunchAgents");
+      mkdirSync(agentDir, { recursive: true });
+      const agent = join(
+        agentDir,
+        "app.getbb.host-daemon.machine-getbb-app-host-test.plist",
+      );
+      writeFileSync(agent, `<key>BB_DATA_DIR</key><string>${dataDir}</string>`);
+      const log = join(fixture.homeDir, "launchctl.log");
+      writeExecutable(
+        join(fixture.binDir, "launchctl"),
+        `#!/bin/sh\nprintf '%s\\n' "$*" >>${JSON.stringify(log)}\n`,
+      );
+      const preload = join(fixture.homeDir, "version.cjs");
+      const requests = join(fixture.homeDir, "requests");
+      writeFileSync(
+        preload,
+        `Object.defineProperty(process.versions, "node", { value: "${version}" });
+globalThis.fetch = () => { require("node:fs").writeFileSync(${JSON.stringify(requests)}, "fetch"); throw new Error("unexpected request"); };`,
+      );
+      const env = { NODE_OPTIONS: `--require="${preload}"` };
+      const identity = ["--host-id", "host-test", "--data-dir", dataDir];
+      for (const args of [
+        BOOTSTRAP_ARGS,
+        ["--adopt", "--data-dir", dataDir],
+        ["--start", ...identity],
+      ]) {
+        const blocked = runScript(args, fixture, env);
+        expect(blocked.status).toBe(1);
+        expect(blocked.stderr).toContain("26.15.1+");
+      }
+      const mismatch = runScript(
+        ["--uninstall", "--host-id", "other", "--data-dir", dataDir],
+        fixture,
+        env,
+      );
+      expect(mismatch.status).toBe(1);
+      expect(mismatch.stderr).toContain("belongs to another host");
+      expect(existsSync(dataDir)).toBe(true);
+      expect(existsSync(log)).toBe(false);
+      const stopped = runScript(["--stop", ...identity], fixture, env);
+      expect(stopped.status, stopped.stderr).toBe(0);
+      expect(readFileSync(log, "utf8")).toContain(
+        `bootout gui/${process.getuid?.()} ${agent}`,
+      );
+      expect(existsSync(agent)).toBe(true);
+      expect(existsSync(dataDir)).toBe(true);
+      const removed = runScript(["--uninstall", ...identity], fixture, env);
+      expect(removed.status, removed.stderr).toBe(0);
+      expect(existsSync(agent)).toBe(false);
+      expect(existsSync(dataDir)).toBe(false);
+      expect(existsSync(requests)).toBe(false);
+    },
+  );
+
   it("stops and uninstalls an owned Linux service through installer flags", () => {
     const fixture = createFixture();
     mkdirSync(join(fixture.homeDir, ".bb-machines", "owned"), {

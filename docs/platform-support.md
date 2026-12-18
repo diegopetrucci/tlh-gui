@@ -13,9 +13,17 @@ Node.js security floors: 22.23.4, 24.22.1, and 26.15.1 on their respective
 release lines. The Node 26 minimum includes the [JSON parser fix for CVE-2026-143945](https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability).
 These versions also include the [October 2026 security fixes](https://nodejs.org/en/blog/vulnerability/october-2026-security-releases),
 including the native Brotli decoder fix and the eMudhra CA distrust update.
-The installers and background service command reject older patches and the
-unsupported 23/25 release lines. The installers accept later stable majors and reject
-prereleases, including affected Node 27 alpha builds.
+Installation, adoption and start require a supported runtime. The installers
+check numeric version components on Node 22, 24 and 26. Use stable releases.
+They reject Node 23 and 25, and require a stable release on later majors,
+which excludes the affected Node 27 alpha builds.
+
+On macOS and Linux, the POSIX installer also accepts stable Node 26.12.1
+through 26.15.0 for `--stop` and `--uninstall` only. It still checks local
+machine and service ownership. Use this path only with trusted local state.
+Cleanup waits for the recorded port to close without parsing a status response
+on the old runtime. If another listener holds the port, inspect it before
+retrying. Upgrade Node before starting the machine again.
 
 The root package permits patched 22/24 and 26.15.1 or newer. The `bb-app` npm
 `engines` field lists the three supported even release lines; npm normally
@@ -39,9 +47,15 @@ that decoder. Account Pooler and hosted account requests use native fetch;
 remote compressed responses can reach it. No application-level decoder
 workaround is claimed here.
 
-Operators must upgrade source/npm host runtimes, reinstall or rebuild native
-modules as needed, and restart affected processes in a separately authorized
-rollout. Rebuild the Modal standard image from the updated digest-pinned
+Upgrade the source/npm host runtime and rebuild native modules as needed.
+Service registrations can store an absolute Node executable path. Check that
+path even if `node --version` in your shell already shows the patched version.
+Update the launchd plist, systemd unit or Windows startup entry to point to
+the patched executable. Reload the registration (bootout/bootstrap for
+launchd, daemon-reload for systemd, or re-register the Windows startup entry),
+restart the affected process and verify the running executable and version.
+
+Rebuild the Modal standard image from the updated digest-pinned
 Dockerfile and recreate affected sandboxes; existing instances retain their old
 runtime. Custom Dockerfiles need their own runtime and CA review. The Dockerfile
 installs Debian `ca-certificates`; deployment must verify a patched package
