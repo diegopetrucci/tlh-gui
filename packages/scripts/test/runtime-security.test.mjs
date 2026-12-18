@@ -33,8 +33,12 @@ it.each([
   ["24.23.0", true],
   ["25.0.0", false],
   ["26.12.0", false],
-  ["26.12.1", true],
-  ["26.13.0", true],
+  ["26.12.1", false],
+  ["26.13.1", false],
+  ["26.15.0", false],
+  ["26.15.1", true],
+  ["26.16.0", true],
+  ["27.0.0-alpha.0.3.0", false],
   ["27.0.0", true],
 ])(
   "machine runtime gates classify Node %s as supported=%s",
@@ -57,9 +61,9 @@ it.each([
 it("keeps source and npm engine floors aligned with the primary runtime", () => {
   expect(source(".nvmrc").trim()).toBe("22.23.4");
   expect(JSON.parse(source("package.json")).engines.node).toBe(
-    "^22.23.4 || ^24.22.1 || >=26.12.1",
+    "^22.23.4 || ^24.22.1 || >=26.15.1",
   );
   expect(JSON.parse(source("packages/bb-app/package.json")).engines.node).toBe(
-    "^22.23.4 || ^24.22.1 || ^26.12.1",
+    "^22.23.4 || ^24.22.1 || ^26.15.1",
   );
 });
