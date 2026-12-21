@@ -217,6 +217,7 @@ export class PiRpcChild {
       });
     }
     let exitFallback: ReturnType<typeof setTimeout> | null = null;
+    let exitRequestedAtExit: boolean | null = null;
     const settleExit = (code: number | null, signal: NodeJS.Signals | null) => {
       if (this.exitInfo !== null) {
         return;
@@ -240,7 +241,7 @@ export class PiRpcChild {
         signal === null &&
         this.stderrTail.trim() === "" &&
         !this.responseReceived &&
-        !this.exitRequested
+        !(exitRequestedAtExit ?? this.exitRequested)
       ) {
         info.startup = {
           cwd: args.cwd,
@@ -265,6 +266,7 @@ export class PiRpcChild {
       if (this.exitInfo !== null || exitFallback !== null) {
         return;
       }
+      exitRequestedAtExit = this.exitRequested;
       exitFallback = setTimeout(
         () => settleExit(code, signal),
         EXIT_STDIO_DRAIN_MS,

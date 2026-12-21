@@ -213,6 +213,20 @@ describe.skipIf(process.platform === "win32")(
       },
     );
 
+    it("keeps the startup explanation when kill() lands between exit and settlement", async () => {
+      const { child, exit } = launch(
+        'require("node:child_process").spawn(process.execPath, ["-e", "setTimeout(() => undefined, 1500)"], { stdio: ["ignore", "inherit", "ignore"], detached: true }).unref(); process.exit(0);',
+      );
+      let settledAtExit: boolean | null = null;
+      child.child.once("exit", () => {
+        settledAtExit = child.exited;
+        child.kill();
+      });
+      const info = await exit;
+      expect(settledAtExit).toBe(false);
+      expect(info.startup).toBeDefined();
+    });
+
     it("still names a startup dialog that was answered", async () => {
       const { exit } = launch(
         'line(DIALOG); process.stdin.once("data", () => setTimeout(() => process.exit(0), 100));',
