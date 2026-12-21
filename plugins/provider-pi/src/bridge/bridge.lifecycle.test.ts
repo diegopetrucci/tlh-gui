@@ -597,7 +597,9 @@ it("a child's tool and prompt files go with the child after release and failed c
     options: { ...FULL_PERMISSION_OPTIONS, instructions: "be brief" },
   });
   expect(failed.error).toMatchObject({
-    message: expect.stringContaining("pi exited"),
+    message: expect.stringContaining(
+      "stopped while starting without reporting an error (exit code 0)",
+    ),
   });
   const log = harness.readProcessLog();
   expect(log.spawned).toHaveLength(2);
