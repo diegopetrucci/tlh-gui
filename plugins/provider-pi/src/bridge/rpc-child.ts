@@ -1,4 +1,5 @@
 import type { ChildProcess } from "node:child_process";
+import { basename } from "node:path";
 import { PassThrough, Writable } from "node:stream";
 import {
   experimental_isProviderBridgeRecording,
@@ -24,6 +25,7 @@ export const PI_CHANNEL_RECORDING_KEY = "bbChannel";
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 export const NO_REQUEST_TIMEOUT = 0;
 const STDERR_TAIL_BYTES = 4_096;
+const EXIT_STDIO_DRAIN_MS = 300;
 const SIGTERM_GRACE_MS = 4_000;
 const SIGKILL_ESCALATION_MS = 4_000;
 
@@ -31,6 +33,13 @@ export interface PiRpcChildExitInfo {
   code: number | null;
   signal: NodeJS.Signals | null;
   stderrTail: string;
+  startup?: PiRpcChildStartupContext;
+}
+
+export interface PiRpcChildStartupContext {
+  cwd: string;
+  command: string;
+  pendingDialogTitle: string | null;
 }
 
 export interface PiRpcResponse {
@@ -57,12 +66,33 @@ export interface SpawnPiRpcChildArgs {
 export class PiRpcChildExitedError extends Error {
   constructor(info: PiRpcChildExitInfo) {
     super(
-      `pi exited (code ${info.code ?? "null"}, signal ${info.signal ?? "null"})${
-        info.stderrTail ? `: ${info.stderrTail.trim()}` : ""
-      }`,
+      info.startup
+        ? startupExitMessage(info.startup)
+        : `pi exited (code ${info.code ?? "null"}, signal ${info.signal ?? "null"})${
+            info.stderrTail ? `: ${info.stderrTail.trim()}` : ""
+          }`,
     );
     this.name = "PiRpcChildExitedError";
   }
+}
+
+function startupExitMessage(startup: PiRpcChildStartupContext): string {
+  const { command, cwd, pendingDialogTitle } = startup;
+  if (pendingDialogTitle) {
+    return `${command} stopped while starting because an extension asked "${pendingDialogTitle}", and ${command} can't receive answers while it starts inside the app. Run \`${command}\` in ${cwd} to answer it, then try again.`;
+  }
+  return `${command} stopped while starting without reporting an error (exit code 0). Run \`${command}\` in ${cwd} to see what stops it.`;
+}
+
+const DIALOG_METHODS = new Set(["select", "confirm", "input", "editor"]);
+const DIALOG_TITLE_MAX_LENGTH = 200;
+
+function dialogTitle(message: Record<string, unknown>): string {
+  const raw = typeof message.title === "string" ? message.title : "";
+  const firstLine = (raw.split(/\r?\n/u)[0] ?? "").trim();
+  return firstLine.length > DIALOG_TITLE_MAX_LENGTH
+    ? `${firstLine.slice(0, DIALOG_TITLE_MAX_LENGTH - 1)}…`
+    : firstLine;
 }
 
 interface PendingRequest {
@@ -124,6 +154,10 @@ export class PiRpcChild {
   private killEscalation: ReturnType<typeof setTimeout> | null = null;
   private readonly stdoutLines: string[] = [];
   private stdoutDraining = false;
+  private responseReceived = false;
+  private exitRequested = false;
+  private startupDialogTitle: string | null = null;
+  private readonly launchCommandName: string;
 
   constructor(private readonly args: SpawnPiRpcChildArgs) {
     let resolveSettledExit: (info: PiRpcChildExitInfo) => void = () =>
@@ -144,6 +178,7 @@ export class PiRpcChild {
       },
     });
     const launch = resolvePiLaunch(process.env, args.bridgeOptions);
+    this.launchCommandName = basename(launch.command);
     try {
       this.child = experimental_spawnPortableProcess({
         command: launch.command,
@@ -181,10 +216,17 @@ export class PiRpcChild {
         process.stderr.write(`pi[${String(this.child.pid ?? "?")}]: ${text}`);
       });
     }
+    let exitFallback: ReturnType<typeof setTimeout> | null = null;
+    let exitRequestedAtExit: boolean | null = null;
     const settleExit = (code: number | null, signal: NodeJS.Signals | null) => {
       if (this.exitInfo !== null) {
         return;
       }
+      if (exitFallback !== null) {
+        clearTimeout(exitFallback);
+        exitFallback = null;
+      }
+      this.flushStdoutLines();
       if (this.killEscalation !== null) {
         clearTimeout(this.killEscalation);
         this.killEscalation = null;
@@ -194,6 +236,19 @@ export class PiRpcChild {
         signal,
         stderrTail: this.stderrTail,
       };
+      if (
+        code === 0 &&
+        signal === null &&
+        this.stderrTail.trim() === "" &&
+        !this.responseReceived &&
+        !(exitRequestedAtExit ?? this.exitRequested)
+      ) {
+        info.startup = {
+          cwd: args.cwd,
+          command: this.launchCommandName,
+          pendingDialogTitle: this.startupDialogTitle,
+        };
+      }
       this.exitInfo = info;
       this.channel.close();
       resolveSettledExit(info);
@@ -207,7 +262,17 @@ export class PiRpcChild {
     this.child.on("error", (error) => {
       this.stderrTail = `${this.stderrTail}${error.message}`;
     });
-    this.child.on("exit", settleExit);
+    this.child.on("exit", (code, signal) => {
+      if (this.exitInfo !== null || exitFallback !== null) {
+        return;
+      }
+      exitRequestedAtExit = this.exitRequested;
+      exitFallback = setTimeout(
+        () => settleExit(code, signal),
+        EXIT_STDIO_DRAIN_MS,
+      );
+      exitFallback.unref?.();
+    });
     this.child.on("close", (code, signal) => settleExit(code, signal));
   }
 
@@ -268,6 +333,7 @@ export class PiRpcChild {
     if (this.exitInfo !== null) {
       return;
     }
+    this.exitRequested = true;
     this.endWriters();
     const timer = setTimeout(() => {
       if (this.exitInfo === null) {
@@ -281,6 +347,7 @@ export class PiRpcChild {
     if (this.exitInfo !== null) {
       return;
     }
+    this.exitRequested = true;
     this.endWriters();
     if (this.killEscalation === null) {
       this.killEscalation = setTimeout(() => {
@@ -326,6 +393,12 @@ export class PiRpcChild {
     }
   }
 
+  private flushStdoutLines(): void {
+    for (const line of this.stdoutLines.splice(0)) {
+      this.handleStdoutLine(line);
+    }
+  }
+
   private drainStdoutLine(): void {
     const line = this.stdoutLines.shift();
     if (line === undefined) {
@@ -355,6 +428,7 @@ export class PiRpcChild {
     }
     const message = parsed as Record<string, unknown>;
     if (message.type === "response") {
+      this.responseReceived = true;
       const id = typeof message.id === "string" ? message.id : undefined;
       const pending = id === undefined ? undefined : this.pending.get(id);
       if (pending && id !== undefined) {
@@ -365,6 +439,13 @@ export class PiRpcChild {
       return;
     }
     if (message.type === "extension_ui_request") {
+      if (
+        !this.responseReceived &&
+        typeof message.method === "string" &&
+        DIALOG_METHODS.has(message.method)
+      ) {
+        this.startupDialogTitle = dialogTitle(message);
+      }
       if (this.args.onExtensionUiRequest) {
         this.args.onExtensionUiRequest(message);
       } else {
