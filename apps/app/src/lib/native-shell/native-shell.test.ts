@@ -21,6 +21,7 @@ import {
   isInsideNativeShell,
   resetNativeShellForTests,
   shellOpenExternal,
+  canOpenNativeScreen,
 } from "./native-shell";
 
 const handshake: NativeShellHandshake = {
@@ -106,6 +107,18 @@ describe("getNativeShell", () => {
   it("keeps working with a shell newer than this page", () => {
     installShell({ bridgeVersion: 99 });
     expect(getNativeShell()).not.toBeNull();
+  });
+
+  it("keeps the shell when a newer app reports capabilities this page does not know", () => {
+    installShell({
+      bridgeVersion: 6,
+      capabilities: [
+        "open-native",
+        "voice-recording",
+      ] as unknown as NativeShellHandshake["capabilities"],
+    });
+    expect(getNativeShell()).not.toBeNull();
+    expect(canOpenNativeScreen()).toBe(true);
   });
 });
 

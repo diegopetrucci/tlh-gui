@@ -23,6 +23,15 @@ export const NATIVE_CAPABILITIES = [
 export const nativeCapabilitySchema = z.enum(NATIVE_CAPABILITIES);
 export type NativeCapability = z.infer<typeof nativeCapabilitySchema>;
 
+function isNativeCapability(value: string): value is NativeCapability {
+  return NATIVE_CAPABILITIES.some((capability) => capability === value);
+}
+
+const nativeCapabilitiesSchema = z
+  .array(z.string().max(64))
+  .max(32)
+  .transform((values) => values.filter(isNativeCapability));
+
 export const nativeShellHandshakeSchema = z
   .object({
     bridgeVersion: z.number().int().positive(),
@@ -32,7 +41,7 @@ export const nativeShellHandshakeSchema = z
     profileMode: z.enum(["direct", "connect"]),
     secureContext: z.boolean(),
     safeArea: safeAreaInsetsSchema,
-    capabilities: z.array(nativeCapabilitySchema).readonly(),
+    capabilities: nativeCapabilitiesSchema.readonly(),
     nativeDownloads: z.literal(true).optional(),
   })
   .strict();

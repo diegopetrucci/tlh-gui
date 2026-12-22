@@ -169,9 +169,15 @@ describe("parseNativeShellHandshake", () => {
     expect(
       parseNativeShellHandshake({ ...handshake, safeArea: { top: 1 } }),
     ).toBeNull();
+  });
+
+  it("keeps the native capabilities this page knows and drops newer ones", () => {
     expect(
-      parseNativeShellHandshake({ ...handshake, capabilities: ["teleport"] }),
-    ).toBeNull();
+      parseNativeShellHandshake({
+        ...handshake,
+        capabilities: ["share", "teleport"],
+      }),
+    ).toEqual({ ...handshake, capabilities: ["share"] });
   });
 });
 
@@ -188,7 +194,7 @@ describe("native download support", () => {
         ...handshake,
         capabilities: ["native-downloads"],
       }),
-    ).toBeNull();
+    ).toEqual({ ...handshake, capabilities: [] });
   });
 });
 
