@@ -118,6 +118,14 @@ function mergeCommandSuggestions(
   return suggestions;
 }
 
+function isHiddenBuiltinCommand(suggestion: ProviderCommandSuggestion) {
+  return (
+    suggestion.source === "command" &&
+    suggestion.origin === "builtin" &&
+    suggestion.name === "clear"
+  );
+}
+
 function isCommandSuggestionsActive({
   projectId,
   providerId,
@@ -210,7 +218,7 @@ export function useCommandSuggestions(
       commandScope: args.commandScope,
       query: trimmedQuery,
     });
-    return mergeCommandSuggestions(
+    const merged = mergeCommandSuggestions(
       mergeCommandSuggestions(
         [...builtinSuggestions, ...promptActionSuggestions],
         threadProviderCommandSuggestions({
@@ -222,6 +230,7 @@ export function useCommandSuggestions(
       ),
       discoveredSuggestions,
     );
+    return merged.filter((suggestion) => !isHiddenBuiltinCommand(suggestion));
   }, [
     args.threadProviderCommands,
     builtinSuggestions,
