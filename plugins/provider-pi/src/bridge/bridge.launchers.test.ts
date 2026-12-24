@@ -96,12 +96,20 @@ async function expectToolRoundTrip(
     () =>
       harness.messages
         .slice(seen)
-        .some((message) => message.method === "item/tool/call"),
-    "the dynamic tool call",
+        .some((message) => message.method === "item/tool/call") ||
+      harness
+        .deltasOf(threadId)
+        .slice(since)
+        .some((delta) => delta.kind === "turn.boundary"),
+    "the dynamic tool call or the turn to end",
   );
   const toolCall = harness.messages
     .slice(seen)
     .find((message) => message.method === "item/tool/call");
+  expect(
+    toolCall,
+    JSON.stringify(harness.deltasOf(threadId).slice(since)),
+  ).toBeDefined();
   handleLine(
     JSON.stringify({
       jsonrpc: "2.0",
@@ -112,13 +120,24 @@ async function expectToolRoundTrip(
       },
     }),
   );
-  await harness.waitForDelta(
-    threadId,
-    (delta) =>
-      delta.kind === "item.textDelta" &&
-      String(delta.text).includes(`Tool said: result-${value}`),
-    since,
+  const isProviderError = (delta: Record<string, unknown>) =>
+    delta.kind === "provider.error";
+  await harness.waitFor(
+    () =>
+      harness
+        .deltasOf(threadId)
+        .slice(since)
+        .some(
+          (delta) =>
+            isProviderError(delta) ||
+            (delta.kind === "item.textDelta" &&
+              String(delta.text).includes(`Tool said: result-${value}`)),
+        ),
+    "the tool result text or a provider error",
   );
+  expect(
+    harness.deltasOf(threadId).slice(since).filter(isProviderError),
+  ).toEqual([]);
   await harness.waitForTurnBoundary(threadId, since);
 }
 
@@ -172,10 +191,13 @@ it("carries the extension channel through a launcher that starts pi as a child",
 it("keeps the extension channel when pi reloads the extension", async () => {
   const threadId = "thr_extension_reload";
   const providerThreadId = await startProbeThread(threadId);
+  await expectToolRoundTrip(threadId, providerThreadId, "first");
+  await expectToolRoundTrip(threadId, providerThreadId, "second");
   const since = harness.deltasOf(threadId).length;
-  startTurn(threadId, providerThreadId, "/reload");
+  startTurn(threadId, providerThreadId, "/reload-extension");
   await harness.waitForTurnBoundary(threadId, since);
   await expectToolRoundTrip(threadId, providerThreadId, "reloaded");
+  await expectToolRoundTrip(threadId, providerThreadId, "reloaded-again");
 }, 60_000);
 
 it.skipIf(process.platform !== "win32")(

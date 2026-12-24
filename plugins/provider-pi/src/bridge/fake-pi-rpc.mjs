@@ -38,6 +38,12 @@ function flag(name) {
   const index = args.indexOf(name);
   return index === -1 ? undefined : args[index + 1];
 }
+if (process.env.FAKE_PI_ARGV_LOG) {
+  appendFileSync(
+    process.env.FAKE_PI_ARGV_LOG,
+    `${JSON.stringify({ pid: process.pid, args })}\n`,
+  );
+}
 const failNextStartFile = process.env.FAKE_PI_FAIL_NEXT_START_FILE;
 if (failNextStartFile && existsSync(failNextStartFile)) {
   rmSync(failNextStartFile);
@@ -410,7 +416,7 @@ async function runExtensionTool(name, toolArgs) {
   return result;
 }
 
-function emitDetachedLaunch(asyncId) {
+function emitDetachedLaunch(asyncId, reportActivity = true) {
   const toolCallId = `detached-${asyncId}`;
   event({
     type: "tool_execution_start",
@@ -418,9 +424,11 @@ function emitDetachedLaunch(asyncId) {
     toolName: "subagent",
     args: { agent: "reviewer", task: `Review ${asyncId}` },
   });
-  eventBus.emit("tlh:effective-activity", {
-    activeAsyncJobIds: [asyncId],
-  });
+  if (reportActivity) {
+    eventBus.emit("tlh:effective-activity", {
+      activeAsyncJobIds: [asyncId],
+    });
+  }
   event({
     type: "tool_execution_end",
     toolCallId,
@@ -451,11 +459,6 @@ async function runPrompt(text) {
   turnCounter += 1;
   if (text === "/compact-on-settle" || text === "/compact-on-settle-late") {
     compactOnSettle = text;
-  }
-  if (text === "/reload") {
-    extensionTools.clear();
-    extensionHandlers.clear();
-    await loadExtension(extensionPath);
   }
   await emitExtensionEvent("agent_start");
   event({ type: "agent_start" });
@@ -545,12 +548,23 @@ async function runPrompt(text) {
     isStreaming = false;
     return;
   }
+  const exitSoonMatch = text.match(/^\/exit-soon (\d+)$/u);
+  if (exitSoonMatch) {
+    setTimeout(() => {
+      logProcessStep("exit");
+      process.exit(1);
+    }, Number(exitSoonMatch[1]));
+  }
   if (text === "/die") {
     process.exit(0);
   }
   const detachedStartMatch = text.match(/^\/detached-start (\S+)$/u);
   if (detachedStartMatch) {
     emitDetachedLaunch(detachedStartMatch[1]);
+  }
+  const silentStartMatch = text.match(/^\/detached-start-silent (\S+)$/u);
+  if (silentStartMatch) {
+    emitDetachedLaunch(silentStartMatch[1], false);
   }
   const detachedCompletionMatch = text.match(
     /^\/detached-complete (\S+)(?: (\S+))?$/u,
@@ -969,6 +983,13 @@ async function handle(command) {
         followUp.push(command.message);
         queueUpdate();
         respond(id, "prompt");
+        return;
+      }
+      if (command.message === "/reload-extension") {
+        extensionTools.clear();
+        extensionHandlers.clear();
+        await loadExtension(extensionPath);
+        respond(id, "prompt", { disposition: "handled" });
         return;
       }
       respond(id, "prompt");

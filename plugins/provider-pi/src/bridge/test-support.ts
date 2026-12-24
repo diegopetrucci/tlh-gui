@@ -71,6 +71,7 @@ export interface FakePiBridgeHarness {
   ): Promise<BridgeJsonRpcOutputMessage>;
   readProcessLog(): { spawned: number[]; exited: number[] };
   runningChildPids(): number[];
+  runningChildSpawnArgs(): string[][];
   teardown(): Promise<void>;
 }
 
@@ -175,6 +176,12 @@ export async function startFakePiBridge(
             ? [child.pid]
             : [],
         );
+    },
+    runningChildSpawnArgs() {
+      return children
+        .running()
+        .filter((child) => child.spawnargs.includes(fakePiPath))
+        .map((child) => child.spawnargs);
     },
     async teardown() {
       try {

@@ -95,7 +95,7 @@ import {
   resolvePiBridgeSessionDir,
   resolvePiSessionFilePath,
 } from "./session-paths.js";
-import { extractPiPromptInput } from "./turn-input.js";
+import { extractPiPromptInput, isStandaloneReloadInput } from "./turn-input.js";
 
 let bridgeOptions: PiBridgeOptions = DEFAULT_PI_BRIDGE_OPTIONS;
 let bridgeOptionsBound = false;
@@ -264,10 +264,22 @@ interface ThreadSession {
   constructionModel: { provider: string; id: string } | undefined;
   status: PiStatusState;
   statusPublished: boolean;
+  hasRunTurn: boolean;
+}
+
+interface ReloadInFlight {
+  previous: ThreadSession;
+  stopped: boolean;
+  clientRequestId: string;
+  turnOpen: boolean;
+  replacement?: { reason: string; contextLost: boolean };
+  done: Promise<void>;
 }
 
 let sessionSerialCounter = 0;
 const THREAD_STOP_CLOSE_TIMEOUT_MS = 8_000;
+const RELOAD_MID_TURN_MESSAGE =
+  "Wait for the current response to finish before reloading.";
 
 const { send, sendResult, sendError } = createBridgeIo<
   BridgeEventNotification | BridgeToolCallRequest | InteractionUiRequest
@@ -275,6 +287,7 @@ const { send, sendResult, sendError } = createBridgeIo<
 
 const sessions = new Map<string, ThreadSession>();
 const closingSessions = new Map<string, Promise<string | undefined>>();
+const reloadsInFlight = new Map<string, ReloadInFlight>();
 const { forwardToolCall, handleToolCallResponse, resolvePendingToolCalls } =
   createPendingToolCallTracker({ sendToolCall: send });
 
@@ -440,6 +453,10 @@ function emitSessionError(
   threadId: string,
   message: string,
 ): void {
+  const reload = reloadsInFlight.get(threadId);
+  if (reload && !reload.stopped) {
+    openReloadTurn(threadId, reload);
+  }
   emitForSession(threadId, "error", { threadId, message });
   sendSessionScopedError(threadId, threadSession.providerThreadId, message);
 }
@@ -509,6 +526,9 @@ function createOnPiEvent(
   return (event) => {
     const threadSession = getCurrentThreadSession(args);
     if (!threadSession) return;
+    if (event.type === "agent_start") {
+      threadSession.hasRunTurn = true;
+    }
     emitForSession(args.threadId, "sdk/message", {
       threadId: args.threadId,
       message: event,
@@ -549,10 +569,20 @@ function createOnExtensionUiRequest(
   };
 }
 
+function isReplacedByReload(args: CurrentThreadSessionArgs): boolean {
+  const reload = reloadsInFlight.get(args.threadId);
+  return (
+    reload !== undefined && reload.previous.sessionSerial === args.sessionSerial
+  );
+}
+
 function createOnSessionDone(
   args: CurrentThreadSessionArgs,
 ): (error?: unknown) => void {
   return (error?: unknown) => {
+    if (isReplacedByReload(args)) {
+      return;
+    }
     if (error) {
       reportSessionError({ ...args, error });
       return;
@@ -670,6 +700,7 @@ async function handleRequest(
         request.params.threadId,
         `pi_${randomUUID()}`,
         toPiSessionParams(request.params),
+        false,
       );
       break;
     case "thread/resume": {
@@ -678,6 +709,7 @@ async function handleRequest(
         request.params.threadId,
         request.params.providerThreadId,
         toPiSessionParams(request.params),
+        true,
       );
       break;
     }
@@ -898,6 +930,8 @@ async function constructPiThreadSession(
   threadId: string,
   providerThreadId: string,
   params: PiSessionParams,
+  hasRunTurn: boolean,
+  isCancelled?: () => boolean,
 ): Promise<ThreadSession> {
   const sessionSerial = nextSessionSerial();
   const sessionOptions = {
@@ -912,6 +946,9 @@ async function constructPiThreadSession(
       threadId,
     }),
   } satisfies PiRpcSessionOptions;
+  if (isCancelled?.()) {
+    throw new Error("Thread stopped before the reload finished");
+  }
   const session = new PiRpcSession(
     sessionOptions,
     createForwardToolCall(() => threadId),
@@ -928,6 +965,7 @@ async function constructPiThreadSession(
     constructionModel: sessionOptions.model,
     status: INITIAL_PI_STATUS,
     statusPublished: false,
+    hasRunTurn,
   };
   sessions.set(threadId, threadSession);
   try {
@@ -956,14 +994,16 @@ async function constructPiThreadSession(
   }
 }
 
-function retireReplacedPiChild(replaced: ThreadSession): void {
+function retireReplacedPiChild(
+  replaced: ThreadSession,
+): Promise<string | undefined> {
   replaced.closing = true;
   resolvePendingToolCalls(
     replaced,
     "Pi thread session replaced while tool call was pending",
   );
   extensionUi.cancelPendingForScope(replaced);
-  void replaced.session
+  return replaced.session
     .closeGracefully(THREAD_STOP_CLOSE_TIMEOUT_MS)
     .catch(() => undefined);
 }
@@ -973,6 +1013,7 @@ async function rebuildThreadSession(
   previous: ThreadSession,
   params: PiSessionParams,
   providerThreadId: string,
+  isCancelled?: () => boolean,
 ): Promise<ThreadSession> {
   let replacement: ThreadSession;
   try {
@@ -980,6 +1021,8 @@ async function rebuildThreadSession(
       threadId,
       providerThreadId,
       params,
+      previous.hasRunTurn,
+      isCancelled,
     );
   } catch (error) {
     if (!sessions.has(threadId) && !previous.closing) {
@@ -988,7 +1031,7 @@ async function rebuildThreadSession(
     }
     throw error;
   }
-  retireReplacedPiChild(previous);
+  void retireReplacedPiChild(previous);
   return replacement;
 }
 
@@ -1012,6 +1055,7 @@ async function handleThreadConstruction(
   threadId: string,
   providerThreadId: string,
   params: PiSessionParams,
+  hasRunTurn: boolean,
 ): Promise<void> {
   const existing = sessions.get(threadId);
   if (existing) {
@@ -1045,7 +1089,12 @@ async function handleThreadConstruction(
         bridgeOptions,
       });
     }
-    await constructPiThreadSession(threadId, nextProviderThreadId, params);
+    await constructPiThreadSession(
+      threadId,
+      nextProviderThreadId,
+      params,
+      hasRunTurn,
+    );
   } catch (error) {
     if (relocate) rmSync(targetFile, { force: true });
     throw error;
@@ -1104,6 +1153,7 @@ async function handleThreadFork(
     params.threadId,
     params.threadId,
     toPiSessionParams(params),
+    true,
   );
 }
 
@@ -1149,17 +1199,75 @@ function startPiCompaction(
   );
 }
 
-function recordAcceptedTurnInput(params: TurnStartParams): void {
-  sendThreadDeltas(params.threadId, [
-    { kind: "input.accepted", clientRequestId: params.clientRequestId },
+function sendInputAccepted(threadId: string, clientRequestId: string): void {
+  sendThreadDeltas(threadId, [{ kind: "input.accepted", clientRequestId }]);
+}
+
+function sendSessionReplaced(
+  threadId: string,
+  replacement: ThreadSession,
+  reason: string,
+  contextLost: boolean,
+  showRuntimeNote: boolean,
+): void {
+  send({
+    jsonrpc: "2.0",
+    method: BRIDGE_NOTIFICATION_METHODS.sessionReplaced,
+    params: {
+      threadId,
+      providerThreadId: replacement.providerThreadId,
+      reason,
+      contextLost,
+      ...(showRuntimeNote ? { showRuntimeNote: true } : {}),
+    },
+  });
+}
+
+function completeReload(
+  threadId: string,
+  reload: ReloadInFlight,
+  replacement: ThreadSession,
+): void {
+  sendThreadIdentity(threadId, replacement.providerThreadId);
+  sendSessionResetBoundary(threadId);
+  openReloadTurn(threadId, reload);
+  reportPromptSettled({
+    sessionSerial: replacement.sessionSerial,
+    threadId,
+  });
+  if (reload.replacement) {
+    sendSessionReplaced(
+      threadId,
+      replacement,
+      reload.replacement.reason,
+      reload.replacement.contextLost,
+      true,
+    );
+  }
+}
+
+function openReloadTurn(threadId: string, reload: ReloadInFlight): void {
+  if (reload.turnOpen) {
+    return;
+  }
+  reload.turnOpen = true;
+  sendThreadDeltas(threadId, [
+    { kind: "input.accepted", clientRequestId: reload.clientRequestId },
+    { kind: "turn.open" },
   ]);
+}
+
+function recordAcceptedTurnInput(params: TurnStartParams): void {
+  sendInputAccepted(params.threadId, params.clientRequestId);
 }
 
 async function reconcileTurnOptions(
   threadId: string,
   threadSession: ThreadSession,
   options: TurnStartParams["options"],
+  reload?: ReloadInFlight,
 ): Promise<ThreadSession> {
+  const reloading = reload !== undefined;
   const turnOptions = buildPiTurnOptions(options);
   const construction = threadSession.construction;
   const shellEnvOverrides =
@@ -1178,6 +1286,7 @@ async function reconcileTurnOptions(
     turnOptions.thinkingLevel !== construction.thinkingLevel;
   const piExited = threadSession.session.hasExited();
   if (
+    !reloading &&
     !piExited &&
     !environmentChanged &&
     changedModelRequest === undefined &&
@@ -1195,6 +1304,7 @@ async function reconcileTurnOptions(
       threadSession.constructionModel.provider !== nextModel.provider ||
       threadSession.constructionModel.id !== nextModel.id);
   if (
+    !reloading &&
     !piExited &&
     !environmentChanged &&
     !modelChanged &&
@@ -1202,8 +1312,14 @@ async function reconcileTurnOptions(
   ) {
     return threadSession;
   }
+  if (reload?.stopped) {
+    throw new Error("Thread stopped before the reload finished");
+  }
   const rebuildParams: PiSessionParams = {
     ...construction,
+    ...(reloading && configuredSkillPaths !== null
+      ? { additionalSkillPaths: [...configuredSkillPaths] }
+      : {}),
     ...(shellEnvOverrides === undefined ? {} : { shellEnvOverrides }),
     ...(turnOptions.model === undefined ? {} : { model: turnOptions.model }),
     ...(turnOptions.thinkingLevel === undefined
@@ -1216,14 +1332,22 @@ async function reconcileTurnOptions(
       threadId: threadSession.providerThreadId,
     }),
   );
+  const contextLost =
+    sessionFileState === "valid"
+      ? false
+      : sessionFileState === "missing" && reloading
+        ? threadSession.hasRunTurn
+        : true;
   const reason =
-    sessionFileState === "missing"
+    contextLost && sessionFileState === "missing"
       ? "pi's session file was missing, so the conversation continues without its earlier context."
       : sessionFileState === "invalid"
         ? "pi's session file is not a valid pi session, so the conversation continues in a new session without its earlier context."
-        : piExited
-          ? "pi exited; the session was restored from its session file."
-          : "Execution settings changed; the pi session was rebuilt to apply them.";
+        : reloading
+          ? `${bridgeOptions.displayName} reloaded.`
+          : piExited
+            ? "pi exited; the session was restored from its session file."
+            : "Execution settings changed; the pi session was rebuilt to apply them.";
   const replacement = await rebuildThreadSession(
     threadId,
     threadSession,
@@ -1231,20 +1355,22 @@ async function reconcileTurnOptions(
     sessionFileState === "invalid"
       ? `pi_${randomUUID()}`
       : threadSession.providerThreadId,
+    reload === undefined ? undefined : () => reload.stopped,
   );
-  const contextLost = sessionFileState !== "valid";
+  if (reload?.stopped) {
+    if (sessions.get(threadId) === replacement) {
+      sessions.delete(threadId);
+    }
+    void retireReplacedPiChild(replacement);
+    throw new Error("Thread stopped before the reload finished");
+  }
+  if (reload) {
+    reload.replacement = { reason, contextLost };
+    return replacement;
+  }
   sendThreadIdentity(threadId, replacement.providerThreadId);
   sendSessionResetBoundary(threadId);
-  send({
-    jsonrpc: "2.0",
-    method: BRIDGE_NOTIFICATION_METHODS.sessionReplaced,
-    params: {
-      threadId,
-      providerThreadId: replacement.providerThreadId,
-      reason,
-      contextLost,
-    },
-  });
+  sendSessionReplaced(threadId, replacement, reason, contextLost, false);
   return replacement;
 }
 
@@ -1255,6 +1381,13 @@ async function handleTurnStart(
   const liveSession = sessions.get(params.threadId);
   if (!liveSession || liveSession.closing) {
     sendError(id, -32000, "No active pi session");
+    return;
+  }
+  if (rejectWhileReloading(id, params.threadId)) {
+    return;
+  }
+  if (isStandaloneReloadInput(params.input)) {
+    startReload(id, params, liveSession);
     return;
   }
   let threadSession: ThreadSession;
@@ -1274,6 +1407,7 @@ async function handleTurnStart(
   }
   if (isStandaloneBuiltinCompactCommand(params.input)) {
     recordAcceptedTurnInput(params);
+    threadSession.hasRunTurn = true;
     startPiCompaction(threadSession, params.threadId);
     sendResult(id, { threadId: params.threadId });
     return;
@@ -1297,6 +1431,74 @@ async function handleTurnStart(
   }
 }
 
+function startReload(
+  id: string | number,
+  params: TurnStartParams,
+  liveSession: ThreadSession,
+): void {
+  const { threadId } = params;
+  if (
+    liveSession.session.isProcessingTurn() ||
+    liveSession.session.getIsCompacting()
+  ) {
+    sendError(id, -32000, RELOAD_MID_TURN_MESSAGE);
+    return;
+  }
+  if (
+    liveSession.session
+      .getDetachedRunAssociations()
+      .some((association) => association.eligible)
+  ) {
+    sendError(
+      id,
+      -32000,
+      "Background agents are still running. Wait for them to finish or stop them before reloading.",
+    );
+    return;
+  }
+  const reload: ReloadInFlight = {
+    previous: liveSession,
+    stopped: false,
+    clientRequestId: params.clientRequestId,
+    turnOpen: false,
+    done: Promise.resolve(),
+  };
+  reloadsInFlight.set(threadId, reload);
+  sendResult(id, { threadId });
+  reload.done = reconcileTurnOptions(
+    threadId,
+    liveSession,
+    params.options,
+    reload,
+  ).then(
+    (replacement) => {
+      reloadsInFlight.delete(threadId);
+      if (!reload.stopped) {
+        completeReload(threadId, reload, replacement);
+      }
+    },
+    (error: unknown) => {
+      reloadsInFlight.delete(threadId);
+      if (!reload.stopped && sessions.get(threadId) === liveSession) {
+        openReloadTurn(threadId, reload);
+        reportPromptSettled({
+          error,
+          sessionSerial: liveSession.sessionSerial,
+          threadId,
+        });
+      }
+    },
+  );
+}
+
+function rejectWhileReloading(id: string | number, threadId: string): boolean {
+  if (!reloadsInFlight.has(threadId)) {
+    return false;
+  }
+  sendError(id, -32000, "Wait for the reload to finish first.");
+  return true;
+}
+
 async function handleTurnSteer(
   id: string | number,
   params: TurnSteerParams,
@@ -1304,6 +1506,13 @@ async function handleTurnSteer(
   const threadSession = sessions.get(params.threadId);
   if (!threadSession || threadSession.closing) {
     sendError(id, -32000, "No active pi session");
+    return;
+  }
+  if (isStandaloneReloadInput(params.input)) {
+    sendError(id, -32000, RELOAD_MID_TURN_MESSAGE);
+    return;
+  }
+  if (rejectWhileReloading(id, params.threadId)) {
     return;
   }
   const input = extractPiPromptInput(params.input);
@@ -1353,19 +1562,35 @@ async function handleThreadStop(
   id: string | number,
   params: ThreadStopParams,
 ): Promise<void> {
+  const reload = reloadsInFlight.get(params.threadId);
+  let previousCheckpoint: Promise<string | undefined> | undefined;
+  const firstReloadStop = reload !== undefined && !reload.stopped;
+  if (reload && firstReloadStop) {
+    reload.stopped = true;
+    if (sessions.get(params.threadId) !== reload.previous) {
+      previousCheckpoint = retireReplacedPiChild(reload.previous);
+    }
+  }
   const threadSession = sessions.get(params.threadId);
-  if (
+  if (reload) {
+    if (params.intent === "interrupt" && firstReloadStop) {
+      openReloadTurn(params.threadId, reload);
+      sendThreadDeltas(params.threadId, [{ kind: "session.ended" }]);
+    }
+  } else if (
     params.intent === "interrupt" &&
     threadSession !== undefined &&
     !threadSession.closing
   ) {
     sendThreadDeltas(params.threadId, [{ kind: "session.ended" }]);
   }
+  const closedCheckpoint = await closeThreadSession({
+    message: "Pi thread stopped while tool call was pending",
+    threadId: params.threadId,
+  });
+  await reload?.done;
   const providerCheckpointId =
-    (await closeThreadSession({
-      message: "Pi thread stopped while tool call was pending",
-      threadId: params.threadId,
-    })) ?? null;
+    (await previousCheckpoint) ?? closedCheckpoint ?? null;
   sendResult(id, { ok: true, providerCheckpointId });
 }
 

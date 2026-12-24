@@ -322,6 +322,10 @@ export class PiRpcSession {
     return this.child?.exited ?? false;
   }
 
+  isProcessingTurn(): boolean {
+    return this.isProcessing;
+  }
+
   getLiveModel(): PiRpcSessionState["model"] | undefined {
     return this.liveModel;
   }

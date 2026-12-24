@@ -4,6 +4,12 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createPiCommandListMemo, toPiCommandList } from "./commands.js";
 import { type FakePiBridgeHarness, startFakePiBridge } from "./test-support.js";
 
+const RELOAD_ENTRY = {
+  name: "reload",
+  description:
+    "Restart the session to pick up changed extensions, skills, prompts and settings",
+};
+
 let harness: FakePiBridgeHarness;
 let requestId = 0;
 
@@ -41,6 +47,7 @@ it("lists extension and prompt commands, without skills, clear, compact or dupli
   expect(response.error).toBeUndefined();
   expect(response.result).toEqual({
     commands: [
+      RELOAD_ENTRY,
       { name: "usage", description: "Show usage" },
       { name: "bare", description: "" },
       { name: "review", description: "Review changes" },
@@ -111,12 +118,15 @@ it("bounds the number, length and payload of commands", () => {
   expect(Buffer.byteLength(JSON.stringify({ commands }))).toBeLessThanOrEqual(
     60 * 1024,
   );
-  expect(toPiCommandList({ commands: [] })).toEqual({ commands: [] });
+  expect(commands[0]).toEqual(RELOAD_ENTRY);
+  expect(toPiCommandList({ commands: [] })).toEqual({
+    commands: [RELOAD_ENTRY],
+  });
   expect(
     toPiCommandList({
       commands: [null, { name: 3, source: "extension" }, { source: "prompt" }],
     }),
-  ).toEqual({ commands: [] });
+  ).toEqual({ commands: [RELOAD_ENTRY] });
   expect(() => toPiCommandList(null)).toThrow();
 });
 
@@ -130,4 +140,39 @@ it("expires memoized results after the TTL", async () => {
   clock = 101;
   await memo("/a");
   expect(list).toHaveBeenCalledTimes(2);
+});
+
+it("lists reload first and lets it win over a same-named extension command", () => {
+  const { commands } = toPiCommandList({
+    commands: [
+      { name: "/reload", description: "Mine", source: "extension" },
+      { name: "reload", description: "Prompt", source: "prompt" },
+      { name: "usage", description: "Show usage", source: "extension" },
+    ],
+  });
+  expect(commands).toEqual([
+    RELOAD_ENTRY,
+    { name: "usage", description: "Show usage" },
+  ]);
+});
+
+it("keeps reload when the payload cap is hit", () => {
+  const reported = Array.from({ length: 200 }, (_, index) => ({
+    name: `c${index}-${"n".repeat(250)}`,
+    description: "d".repeat(300),
+    source: "extension",
+  }));
+  const { commands } = toPiCommandList({ commands: reported });
+  expect(commands[0]).toEqual(RELOAD_ENTRY);
+  expect(commands.length).toBeLessThan(200);
+});
+
+it("keeps reload within the 500-command cap", () => {
+  const reported = Array.from({ length: 800 }, (_, index) => ({
+    name: `c${index}`,
+    source: "extension",
+  }));
+  const { commands } = toPiCommandList({ commands: reported });
+  expect(commands).toHaveLength(500);
+  expect(commands[0]).toEqual(RELOAD_ENTRY);
 });

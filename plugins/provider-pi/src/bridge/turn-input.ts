@@ -18,6 +18,19 @@ interface SelectedPiSkill {
   start: number;
 }
 
+export function isStandaloneReloadInput(
+  input: readonly PromptInput[],
+): boolean {
+  return (
+    input.length > 0 &&
+    input.every((item) => item.type === "text") &&
+    input
+      .map((item) => (item.type === "text" ? item.text : ""))
+      .join("\n")
+      .trim() === "/reload"
+  );
+}
+
 export function extractPiPromptInput(
   input: PromptInput[],
 ): ExtractedPiPromptInput | null {

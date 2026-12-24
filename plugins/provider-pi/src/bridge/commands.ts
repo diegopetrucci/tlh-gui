@@ -14,7 +14,16 @@ const MAX_PAYLOAD_BYTES = 60 * 1024;
 const GET_COMMANDS_TIMEOUT_MS = 15_000;
 export const COMMAND_LIST_TTL_MS = 2 * 60_000;
 
-const HIDDEN_COMMANDS: ReadonlySet<string> = new Set(["clear", "compact"]);
+const RELOAD_COMMAND = {
+  name: "reload",
+  description:
+    "Restart the session to pick up changed extensions, skills, prompts and settings",
+};
+const HIDDEN_COMMANDS: ReadonlySet<string> = new Set([
+  "clear",
+  "compact",
+  RELOAD_COMMAND.name,
+]);
 const LISTED_SOURCES: ReadonlySet<string> = new Set(["extension", "prompt"]);
 
 function truncate(value: string, maxLength: number): string {
@@ -33,7 +42,7 @@ const reportedCommandSchema = z.object({
 
 export function toPiCommandList(data: unknown): CommandListResult {
   const reported = commandsEnvelopeSchema.parse(data).commands;
-  const result: CommandListResult = { commands: [] };
+  const result: CommandListResult = { commands: [{ ...RELOAD_COMMAND }] };
   const seen = new Set<string>();
   let bytes = Buffer.byteLength(JSON.stringify(result));
   for (const entry of reported) {

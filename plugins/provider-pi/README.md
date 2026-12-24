@@ -134,6 +134,25 @@ Not listed, by design:
   the git root): the declared `project` roots resolve against the workspace
   only.
 
+## Reload (`/reload`)
+
+Sending `/reload` as the whole message restarts the thread's Pi process from
+its session file, so changed extensions, skills, prompts and settings are read
+again. It does not use Pi's `ctx.reload()`: the model and thinking level are
+kept. It starts no run and adds nothing to the conversation except a
+"TLH reloaded." note, sent just after the `/reload` turn completes so it stays
+visible at thread level. It is rejected while a turn is running, during another
+reload and while background agents are running. A failed reload keeps the
+previous session usable, and stopping the thread cancels a reload in progress.
+From the CLI: `bb thread tell <id> "/reload"`.
+
+`commands/list` always puts one `reload` entry first. It wins over an
+extension or prompt command of the same name and survives the command-count
+and payload caps. Reloaded commands work as soon as they are typed, but the `/`
+menu can take about 3 minutes to list them: it is served by a separate
+maintenance bridge process, not the thread's, whose 2-minute memo sits behind
+the server's 60-second cache. `/reload` refreshes neither.
+
 ## Environment
 
 `BB_PI_BRIDGE_COMMAND` and `BB_PI_BRIDGE_ARGS` point the `pi` provider's bridge
@@ -185,11 +204,12 @@ The bridge tests drive `src/bridge/fake-pi-rpc.mjs`, a scripted
 pi's framing (LF-delimited JSON, raw U+2028 and U+2029). Its prompts script a
 turn: `/tool <name> <json>` runs an extension tool, `/hold` keeps the run open
 until `abort` or a steer, `/fail-run` ends it with an assistant error, `/ui
-<json>` opens an extension dialog, `/reload` reloads the extension the way
-pi's `ctx.reload()` does before answering, and `/die` exits mid-run. `FAKE_PI_*`
-environment variables select the rest: the reported version (`crash` for a
-broken install), logs of spawns, commands, prompts, and tools, and the faults
-the lifecycle and steering tests inject.
+<json>` opens an extension dialog, `/reload-extension` reloads the extension
+while idle and answers `handled` without a run, as pi's `ctx.reload()` does from
+a command, and `/die` exits mid-run.
+`FAKE_PI_*` environment variables select the rest: the reported version
+(`crash` for a broken install), logs of spawns, arguments, commands, prompts,
+and tools, and the faults the lifecycle and steering tests inject.
 
 `bridge.bun-runtime.test.ts` runs the same fake under Bun when it is
 installed: pi ships as a Bun standalone binary, so the extension's channel

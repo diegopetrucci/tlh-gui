@@ -14,6 +14,12 @@ import { Type } from "typebox";
 const BRIDGE_CHANNEL_ENV = "BB_PI_BRIDGE_CHANNEL";
 const BRIDGE_CHANNEL_TOKEN_ENV = "BB_PI_BRIDGE_CHANNEL_TOKEN";
 const BRIDGE_CHANNEL = Symbol.for("bb.pi.bridgeChannel");
+const RUN_STATE = Symbol.for("bb.pi.runState");
+
+function runState() {
+  globalThis[RUN_STATE] ??= { runId: 0, lastSettlement: null };
+  return globalThis[RUN_STATE];
+}
 
 function openBridgeChannel() {
   const address = process.env[BRIDGE_CHANNEL_ENV];
@@ -192,8 +198,7 @@ export default async function bbExtension(pi) {
   const pendingToolCalls = new Map();
   let nextId = 0;
   let sessionContext = null;
-  let runId = 0;
-  let lastSettlement = null;
+  const state = runState();
   let detachedEventUnsubscribers = [];
 
   function isRecord(value) {
@@ -431,8 +436,12 @@ export default async function bbExtension(pi) {
 
   pi.on("agent_start", (_event, ctx) => {
     sessionContext = ctx ?? sessionContext;
-    runId += 1;
-    writeLine({ kind: "agent-start", runId, previousSettlement: lastSettlement });
+    state.runId += 1;
+    writeLine({
+      kind: "agent-start",
+      runId: state.runId,
+      previousSettlement: state.lastSettlement,
+    });
   });
   pi.on("agent_end", async (_event, ctx) => {
     sessionContext = ctx ?? sessionContext;
@@ -440,13 +449,13 @@ export default async function bbExtension(pi) {
   });
   pi.on("agent_settled", async (_event, ctx) => {
     sessionContext = ctx ?? sessionContext;
-    lastSettlement = {
-      runId,
+    state.lastSettlement = {
+      runId: state.runId,
       leafId: currentLeafId(),
       event: { ..._event },
       ...(ctx?.isIdle?.() === false ? { error: "Pi settlement handler ran after another extension started a new run" } : {}),
     };
-    writeLine({ kind: "agent-settled-leaf", ...lastSettlement });
+    writeLine({ kind: "agent-settled-leaf", ...state.lastSettlement });
   });
 }
 
