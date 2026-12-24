@@ -830,6 +830,18 @@ async function drainFollowUps() {
   }
 }
 
+let getCommandsCount = 0;
+const heldCommandReplies = [];
+
+function releaseHeldCommandReplies() {
+  for (const release of heldCommandReplies.splice(0)) {
+    release();
+    if (commandLogPath) {
+      appendFileSync(commandLogPath, "released_get_commands\n");
+    }
+  }
+}
+
 async function handle(command) {
   const id = command.id;
   if (commandLogPath) {
@@ -851,7 +863,9 @@ async function handle(command) {
         pendingMessageCount: followUp.length,
       });
       return;
-    case "get_commands":
+    case "get_commands": {
+      getCommandsCount += 1;
+      if (process.env.FAKE_PI_GET_COMMANDS_FAILURE === "hang") return;
       if (process.env.FAKE_PI_GET_COMMANDS_FAILURE === "reject") {
         respondError(id, "get_commands", "get_commands failed");
         return;
@@ -860,9 +874,14 @@ async function handle(command) {
         respond(id, "get_commands", { commands: "not-an-array" });
         return;
       }
-      respond(id, "get_commands", {
-        commands: process.env.FAKE_PI_COMMANDS
-          ? JSON.parse(process.env.FAKE_PI_COMMANDS)
+      const commandsFile = process.env.FAKE_PI_COMMANDS_FILE;
+      const scripted =
+        commandsFile && existsSync(commandsFile)
+          ? readFileSync(commandsFile, "utf8")
+          : process.env.FAKE_PI_COMMANDS;
+      const reply = {
+        commands: scripted
+          ? JSON.parse(scripted)
           : [
               {
                 name: "usage",
@@ -892,8 +911,19 @@ async function handle(command) {
                 sourceInfo: {},
               },
             ],
-      });
+      };
+      const hold = process.env.FAKE_PI_GET_COMMANDS_HOLD;
+      if (
+        hold === "until-abort" ||
+        (hold === "until-next" && getCommandsCount === 1)
+      ) {
+        heldCommandReplies.push(() => respond(id, "get_commands", reply));
+        return;
+      }
+      respond(id, "get_commands", reply);
+      releaseHeldCommandReplies();
       return;
+    }
     case "get_available_models":
       respond(id, "get_available_models", { models: availableModels });
       if (
@@ -961,6 +991,16 @@ async function handle(command) {
         announceCompaction?.();
         return;
       }
+      if (command.message === "/toggle-command") {
+        respond(
+          id,
+          "prompt",
+          process.env.FAKE_PI_NO_DISPOSITION === "1"
+            ? undefined
+            : { disposition: "handled" },
+        );
+        return;
+      }
       if (isStreaming && command.streamingBehavior === "steer") {
         steering.push(command.message);
         queueUpdate();
@@ -1002,6 +1042,7 @@ async function handle(command) {
       respond(id, "steer");
       return;
     case "abort":
+      releaseHeldCommandReplies();
       if (holdAbort) {
         holdAbort("abort");
         await sleep(5);
