@@ -5,6 +5,7 @@
 ### Temp files
 
 - TLH and Pi threads no longer leave a new compiled copy of the bb extension behind each time the provider bridge starts.
+- tlh and Pi no longer leave an empty `bb-pi-` folder in your temporary directory for each agent process that connected to the app: the folder is deleted as soon as it connects. A process that never connects before the app shuts down can still leave one, and folders already there are not cleaned up.
 
 ### Launching from a Rex terminal
 
