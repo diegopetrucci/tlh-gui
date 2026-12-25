@@ -11,8 +11,7 @@ type CommandListResult = z.infer<typeof commandListResultSchema>;
 const MAX_COMMANDS = 500;
 const MAX_DESCRIPTION_LENGTH = 300;
 const MAX_PAYLOAD_BYTES = 60 * 1024;
-const GET_COMMANDS_TIMEOUT_MS = 15_000;
-export const COMMAND_LIST_TTL_MS = 2 * 60_000;
+export const GET_COMMANDS_TIMEOUT_MS = 15_000;
 
 const RELOAD_COMMAND = {
   name: "reload",
@@ -98,45 +97,4 @@ export async function listPiCommands(
     child.kill();
     await child.waitForExit().catch(() => undefined);
   }
-}
-
-interface PiCommandListMemoOptions {
-  list: (cwd: string) => Promise<CommandListResult>;
-  now?: () => number;
-  ttlMs?: number;
-}
-
-export function createPiCommandListMemo({
-  list,
-  now = Date.now,
-  ttlMs = COMMAND_LIST_TTL_MS,
-}: PiCommandListMemoOptions): (cwd: string) => Promise<CommandListResult> {
-  const settled = new Map<
-    string,
-    { result: CommandListResult; expiresAt: number }
-  >();
-  const pending = new Map<string, Promise<CommandListResult>>();
-  return (cwd) => {
-    const cached = settled.get(cwd);
-    if (cached !== undefined && cached.expiresAt > now()) {
-      return Promise.resolve(cached.result);
-    }
-    settled.delete(cwd);
-    const inFlight = pending.get(cwd);
-    if (inFlight !== undefined) {
-      return inFlight;
-    }
-    const probe = list(cwd)
-      .then((result) => {
-        settled.set(cwd, { result, expiresAt: now() + ttlMs });
-        return result;
-      })
-      .finally(() => {
-        if (pending.get(cwd) === probe) {
-          pending.delete(cwd);
-        }
-      });
-    pending.set(cwd, probe);
-    return probe;
-  };
 }

@@ -190,6 +190,12 @@ function promptReplyMayBeHandled(reply: unknown): boolean {
   return reply.disposition === "handled";
 }
 
+function steerWasHandled(reply: unknown, queued: boolean): boolean {
+  if (typeof reply !== "object" || reply === null || !("disposition" in reply))
+    return !queued;
+  return reply.disposition === "handled";
+}
+
 function readinessTimeoutMs(): number {
   const configured = Number(process.env.BB_PI_BRIDGE_READINESS_TIMEOUT_MS);
   return Number.isFinite(configured) && configured > 0 ? configured : 60_000;
@@ -599,6 +605,10 @@ export class PiRpcSession {
     return state;
   }
 
+  async getCommands(timeoutMs: number): Promise<unknown> {
+    return this.requireChild().requestOk({ type: "get_commands" }, timeoutMs);
+  }
+
   prompt(text: string, images?: ImageContent[]): PiInputDispatch {
     const child = this.child;
     if (this.closed || !child || child.exited) {
@@ -654,11 +664,12 @@ export class PiRpcSession {
     return { consumed: tracked.promise, settled };
   }
 
-  async steer(text: string, images?: ImageContent[]): Promise<void> {
+  async steer(text: string, images?: ImageContent[]): Promise<boolean> {
     const child = this.requireChild();
     const tracked = this.trackPendingInputConsumption("steering");
+    let reply: unknown;
     try {
-      await this.dispatchWithTransientAuthRetry(child, {
+      reply = await this.dispatchWithTransientAuthRetry(child, {
         type: "prompt",
         message: text,
         ...(images && images.length > 0 ? { images } : {}),
@@ -669,13 +680,15 @@ export class PiRpcSession {
       this.onDone(error);
       throw error;
     }
+    const handled = steerWasHandled(reply, tracked.pending.queuedText !== null);
     if (tracked.pending.queuedText === null) {
       this.resolvePendingInputConsumption(tracked.pending);
-      return;
+      return handled;
     }
     void tracked.promise.catch((error) => {
       this.onDone(error);
     });
+    return handled;
   }
 
   async compact(): Promise<void> {

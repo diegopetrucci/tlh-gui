@@ -44,7 +44,13 @@ starts no run; a "TLH reloaded." note appears just after it completes. It is
 rejected while a turn is running, while another reload is in progress and while
 background agents are running; wait or stop them, then retry. A failed reload
 keeps the previous session usable, and stopping the thread cancels a reload.
-Reloaded commands work as soon as they are typed, but the `/` menu can take
-about 3 minutes to list them, because a separate maintenance bridge process
-serves it with a 2-minute memo behind the server's 60-second cache, and
-`/reload` refreshes neither.
+Reloaded commands work as soon as they are typed. New ones show in that
+thread's `/` menu shortly after the reload, because the thread publishes its own
+Pi process's command list. They reach other threads and the new-thread composer
+through the server's cache of the project catalog. In the reloaded thread,
+removed or re-described commands linger until that cache refreshes. In other
+threads, a removed command stays listed until that thread's Pi process loads its
+commands again: the process starts again, the thread is sent `/reload`, or an
+extension command calls `ctx.reload()`. An ordinary turn or an unrelated command
+does not remove it.
+`bb thread commands <id>` prints the thread's published list.

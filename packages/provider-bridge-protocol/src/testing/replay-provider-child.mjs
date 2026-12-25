@@ -778,6 +778,27 @@ function main() {
       });
       return;
     }
+    if (
+      args.dialect === "pi-rpc" &&
+      live.classified.kind === "request" &&
+      live.classified.key === "get_commands" &&
+      !script
+        .slice(position)
+        .some(
+          (step) =>
+            step.dir === "bridge→provider" &&
+            step.classified.key === "get_commands",
+        )
+    ) {
+      emit({
+        id: live.classified.id,
+        type: "response",
+        command: "get_commands",
+        success: false,
+        error: "get_commands is not in this recording",
+      });
+      return;
+    }
     if (position >= script.length) {
       answerGenerically(live, "past end of segment");
       return;

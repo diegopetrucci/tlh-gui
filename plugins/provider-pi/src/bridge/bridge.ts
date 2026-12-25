@@ -79,7 +79,11 @@ import {
   resetPiInstallGateForTests,
 } from "./provider-maintenance.js";
 import { getPiProviderUsage } from "./provider-usage.js";
-import { createPiCommandListMemo, listPiCommands } from "./commands.js";
+import {
+  GET_COMMANDS_TIMEOUT_MS,
+  listPiCommands,
+  toPiCommandList,
+} from "./commands.js";
 import {
   closeAllPiCatalogs,
   createLiveContextWindowResolver,
@@ -133,10 +137,6 @@ function bindBridgeOptions(request: { params?: unknown }): void {
   bridgeOptions = parsed;
   bridgeOptionsBound = true;
 }
-
-let listCommandsMemoized = createPiCommandListMemo({
-  list: (cwd) => listPiCommands(cwd, requireExtensionPath(), bridgeOptions),
-});
 
 const piCommandSchema = z.discriminatedUnion("method", [
   z.object({
@@ -265,6 +265,8 @@ interface ThreadSession {
   status: PiStatusState;
   statusPublished: boolean;
   hasRunTurn: boolean;
+  publishedProviderCommands: string | null;
+  commandListGeneration: number;
 }
 
 interface ReloadInFlight {
@@ -278,6 +280,7 @@ interface ReloadInFlight {
 
 let sessionSerialCounter = 0;
 const THREAD_STOP_CLOSE_TIMEOUT_MS = 8_000;
+const PROVIDER_COMMANDS_STATE_KIND = "bb/provider-commands";
 const RELOAD_MID_TURN_MESSAGE =
   "Wait for the current response to finish before reloading.";
 
@@ -509,6 +512,47 @@ function getCurrentThreadSession(
     return undefined;
   }
   return threadSession;
+}
+
+function publishProviderCommands(
+  threadId: string,
+  threadSession: ThreadSession,
+  reported: unknown,
+): void {
+  const state = toPiCommandList(reported);
+  const serialized = JSON.stringify(state);
+  if (threadSession.publishedProviderCommands === serialized) {
+    return;
+  }
+  threadSession.publishedProviderCommands = serialized;
+  sendThreadDeltas(threadId, [
+    {
+      kind: "extension.state",
+      extensionKind: PROVIDER_COMMANDS_STATE_KIND,
+      payload: state,
+    },
+  ]);
+}
+
+function refreshProviderCommands(
+  threadId: string,
+  threadSession: ThreadSession,
+): void {
+  threadSession.commandListGeneration += 1;
+  const generation = threadSession.commandListGeneration;
+  const { sessionSerial } = threadSession;
+  void threadSession.session
+    .getCommands(GET_COMMANDS_TIMEOUT_MS)
+    .then((reported) => {
+      if (
+        getCurrentThreadSession({ sessionSerial, threadId }) ===
+          threadSession &&
+        threadSession.commandListGeneration === generation
+      ) {
+        publishProviderCommands(threadId, threadSession, reported);
+      }
+    })
+    .catch(() => undefined);
 }
 
 function createOnDetachedRunUpdate(
@@ -773,7 +817,10 @@ async function handleCommandList(
     return;
   }
   try {
-    sendResult(id, await listCommandsMemoized(params.cwd));
+    sendResult(
+      id,
+      await listPiCommands(params.cwd, requireExtensionPath(), bridgeOptions),
+    );
   } catch (error) {
     sendError(
       id,
@@ -966,6 +1013,8 @@ async function constructPiThreadSession(
     status: INITIAL_PI_STATUS,
     statusPublished: false,
     hasRunTurn,
+    publishedProviderCommands: null,
+    commandListGeneration: 0,
   };
   sessions.set(threadId, threadSession);
   try {
@@ -1031,6 +1080,7 @@ async function rebuildThreadSession(
     }
     throw error;
   }
+  replacement.publishedProviderCommands = previous.publishedProviderCommands;
   void retireReplacedPiChild(previous);
   return replacement;
 }
@@ -1076,6 +1126,7 @@ async function handleThreadConstruction(
     ...piSessionPaths(),
     threadId: nextProviderThreadId,
   });
+  let threadSession: ThreadSession;
   try {
     if (relocate) {
       await PiRpcSession.forkSessionFile({
@@ -1089,7 +1140,7 @@ async function handleThreadConstruction(
         bridgeOptions,
       });
     }
-    await constructPiThreadSession(
+    threadSession = await constructPiThreadSession(
       threadId,
       nextProviderThreadId,
       params,
@@ -1100,6 +1151,7 @@ async function handleThreadConstruction(
     throw error;
   }
   sendThreadSessionResult(id, threadId, nextProviderThreadId);
+  refreshProviderCommands(threadId, threadSession);
 }
 
 async function handleThreadFork(
@@ -1176,6 +1228,9 @@ function startPiPrompt(
       sessionSerial: threadSession.sessionSerial,
       threadId,
     });
+    if (outcome.error === undefined) {
+      refreshProviderCommands(threadId, threadSession);
+    }
   });
   return dispatch.consumed;
 }
@@ -1371,6 +1426,7 @@ async function reconcileTurnOptions(
   sendThreadIdentity(threadId, replacement.providerThreadId);
   sendSessionResetBoundary(threadId);
   sendSessionReplaced(threadId, replacement, reason, contextLost, false);
+  refreshProviderCommands(threadId, replacement);
   return replacement;
 }
 
@@ -1475,6 +1531,7 @@ function startReload(
       reloadsInFlight.delete(threadId);
       if (!reload.stopped) {
         completeReload(threadId, reload, replacement);
+        refreshProviderCommands(threadId, replacement);
       }
     },
     (error: unknown) => {
@@ -1530,7 +1587,7 @@ async function handleTurnSteer(
     return;
   }
   try {
-    await threadSession.session.steer(
+    const handled = await threadSession.session.steer(
       text,
       images.length > 0 ? images : undefined,
     );
@@ -1538,6 +1595,9 @@ async function handleTurnSteer(
       { kind: "input.accepted", clientRequestId: params.clientRequestId },
     ]);
     sendResult(id, { threadId: params.threadId });
+    if (handled) {
+      refreshProviderCommands(params.threadId, threadSession);
+    }
   } catch (error) {
     if (threadSession.session.hasExited()) {
       rejectStaleSteer(id);
@@ -1662,9 +1722,6 @@ export async function experimental_closeAllForTests(): Promise<void> {
   await closeThreadSessionsGracefully("Pi bridge test teardown");
   await closeAllPiCatalogs();
   resetPiInstallGateForTests();
-  listCommandsMemoized = createPiCommandListMemo({
-    list: (cwd) => listPiCommands(cwd, requireExtensionPath(), bridgeOptions),
-  });
   bridgeOptions = DEFAULT_PI_BRIDGE_OPTIONS;
   bridgeOptionsBound = false;
   if (scratchDir !== null && scratchDirIsPrivate) {

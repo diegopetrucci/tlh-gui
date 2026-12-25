@@ -134,6 +134,24 @@ Not listed, by design:
   the git root): the declared `project` roots resolve against the workspace
   only.
 
+## Commands
+
+bb gets Pi's extension commands and prompt templates from Pi's `get_commands`,
+in two ways. Both apply the same filtering and caps, and both put a `reload`
+entry first, which wins over an extension or prompt command of the same name.
+
+- **Project catalog** (`commands/list`): each request starts a short-lived Pi
+  process without a session. The server caches the answer. This is what the
+  new-thread composer's `/` menu and `bb project commands` use.
+- **Thread list** (`bb/provider-commands`): each thread's own Pi process is
+  asked after a start, resume, fork or session restart, after a successful
+  `/reload`, and after a prompt that Pi handles without an agent run. The list
+  is published when it changes; a failed or malformed reply keeps the last one.
+  `bb thread commands <id>` prints this list.
+
+A thread's `/` menu shows the project catalog plus the thread list's commands
+whose names the catalog does not have.
+
 ## Reload (`/reload`)
 
 Sending `/reload` as the whole message restarts the thread's Pi process from
@@ -146,12 +164,17 @@ reload and while background agents are running. A failed reload keeps the
 previous session usable, and stopping the thread cancels a reload in progress.
 From the CLI: `bb thread tell <id> "/reload"`.
 
-`commands/list` always puts one `reload` entry first. It wins over an
-extension or prompt command of the same name and survives the command-count
-and payload caps. Reloaded commands work as soon as they are typed, but the `/`
-menu can take about 3 minutes to list them: it is served by a separate
-maintenance bridge process, not the thread's, whose 2-minute memo sits behind
-the server's 60-second cache. `/reload` refreshes neither.
+Reloaded commands work as soon as they are typed. New ones show in that
+thread's `/` menu shortly after the reload, from its thread list. They reach
+other threads and the new-thread composer through the server's cache of the
+project catalog: once an entry is older than 60 seconds, the next read still
+returns it and refreshes it in the background.
+
+In the reloaded thread, removed or re-described commands linger until that cache
+refreshes. In other threads, a removed command stays listed until that thread's
+Pi process loads its commands again: the process starts again, the thread is
+sent `/reload`, or an extension command calls `ctx.reload()`. An ordinary turn
+or an unrelated command does not remove it.
 
 ## Environment
 

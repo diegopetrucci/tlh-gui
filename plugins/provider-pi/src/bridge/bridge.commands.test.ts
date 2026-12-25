@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { createPiCommandListMemo, toPiCommandList } from "./commands.js";
+import { toPiCommandList } from "./commands.js";
 import { type FakePiBridgeHarness, startFakePiBridge } from "./test-support.js";
 
 const RELOAD_ENTRY = {
@@ -55,20 +55,29 @@ it("lists extension and prompt commands, without skills, clear, compact or dupli
   });
 }, 30_000);
 
-it("memoizes per cwd and disposes the sessionless child", async () => {
+it("probes again on each call and disposes every sessionless child", async () => {
   const processLog = join(harness.workspaceDir, "process.log");
   vi.stubEnv("FAKE_PI_PROCESS_LOG", processLog);
   const params = { cwd: harness.workspaceDir };
-  const [first, second] = await Promise.all([
-    harness.request(nextRequestId(), "commands/list", params),
-    harness.request(nextRequestId(), "commands/list", params),
-  ]);
-  await harness.request(nextRequestId(), "commands/list", params);
-  expect(second.result).toEqual(first.result);
+  const listAfterOffering = (name: string) => {
+    vi.stubEnv(
+      "FAKE_PI_COMMANDS",
+      JSON.stringify([{ name, source: "extension" }]),
+    );
+    return harness.request(nextRequestId(), "commands/list", params);
+  };
+  const first = await listAfterOffering("alpha");
+  const second = await listAfterOffering("beta");
+  expect(first.result).toEqual({
+    commands: [RELOAD_ENTRY, { name: "alpha", description: "" }],
+  });
+  expect(second.result).toEqual({
+    commands: [RELOAD_ENTRY, { name: "beta", description: "" }],
+  });
   await vi.waitFor(() => {
     const lines = readFileSync(processLog, "utf8").split("\n");
-    expect(lines.filter((line) => line.startsWith("spawn:"))).toHaveLength(1);
-    expect(lines.filter((line) => line.startsWith("exit:"))).toHaveLength(1);
+    expect(lines.filter((line) => line.startsWith("spawn:"))).toHaveLength(2);
+    expect(lines.filter((line) => line.startsWith("exit:"))).toHaveLength(2);
   });
 }, 30_000);
 
@@ -87,7 +96,7 @@ it("returns an error without crashing when get_commands fails", async () => {
   expect(recovered.error).toBeUndefined();
 }, 30_000);
 
-it("rejects a malformed get_commands envelope without caching it", async () => {
+it("rejects a malformed get_commands envelope", async () => {
   vi.stubEnv("FAKE_PI_GET_COMMANDS_MALFORMED", "1");
   const failed = await harness.request(nextRequestId(), "commands/list", {
     cwd: harness.workspaceDir,
@@ -128,18 +137,6 @@ it("bounds the number, length and payload of commands", () => {
     }),
   ).toEqual({ commands: [RELOAD_ENTRY] });
   expect(() => toPiCommandList(null)).toThrow();
-});
-
-it("expires memoized results after the TTL", async () => {
-  let clock = 0;
-  const list = vi.fn(async () => ({ commands: [] }));
-  const memo = createPiCommandListMemo({ list, now: () => clock, ttlMs: 100 });
-  await memo("/a");
-  await memo("/a");
-  expect(list).toHaveBeenCalledTimes(1);
-  clock = 101;
-  await memo("/a");
-  expect(list).toHaveBeenCalledTimes(2);
 });
 
 it("lists reload first and lets it win over a same-named extension command", () => {
