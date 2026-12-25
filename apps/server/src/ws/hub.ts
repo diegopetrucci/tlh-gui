@@ -42,6 +42,7 @@ import {
   type WatchedTarget,
   type WatchedTargetChange,
   type WatchedTargetKind,
+  type WatchedTargetStart,
 } from "./watched-targets.js";
 
 const TERMINAL_SOCKET_HIGH_WATER_BYTES = 1024 * 1024;
@@ -404,8 +405,19 @@ export class NotificationHub implements DbNotifier {
       return;
     }
 
+    this.clientKeysBySocket.delete(socket);
+    this.hiddenClients.delete(socket);
+    this.timelineTagsBySocket.delete(socket);
+    this.unsubscribeKeys(socket, keys.keys());
+  }
+
+  private unsubscribeKeys(socket: HubSocket, keys: Iterable<string>): void {
+    const subscriptions = this.clientKeysBySocket.get(socket);
+    const tags = this.timelineTagsBySocket.get(socket);
     const stoppedKeys: string[] = [];
-    for (const key of keys.keys()) {
+    for (const key of keys) {
+      subscriptions?.delete(key);
+      tags?.delete(key);
       const sockets = this.clientSocketsByKey.get(key);
       if (!sockets) {
         continue;
@@ -419,9 +431,6 @@ export class NotificationHub implements DbNotifier {
       }
     }
 
-    this.clientKeysBySocket.delete(socket);
-    this.hiddenClients.delete(socket);
-    this.timelineTagsBySocket.delete(socket);
     this.watchedTargets.update([], stoppedKeys);
   }
 
@@ -654,45 +663,67 @@ export class NotificationHub implements DbNotifier {
     target: RealtimeSubscriptionTarget,
     timelineTag?: string | null,
   ): void {
-    this.registerClient(socket);
-    const key = subscriptionKey(target);
-    this.clientKeysBySocket.get(socket)?.set(key, target);
-    if (target.kind === "thread-timeline" && timelineTag !== undefined) {
-      const tags = this.timelineTagsBySocket.get(socket) ?? new Map();
-      tags.set(key, timelineTag);
-      this.timelineTagsBySocket.set(socket, tags);
-    }
+    this.subscribeMany(
+      socket,
+      [target],
+      timelineTag === undefined
+        ? undefined
+        : { [subscriptionKey(target)]: timelineTag },
+    );
+  }
 
-    const sockets = this.clientSocketsByKey.get(key) ?? new Set<HubSocket>();
-    sockets.add(socket);
-    this.clientSocketsByKey.set(key, sockets);
-    if (this.hiddenClients.has(socket)) {
+  subscribeMany(
+    socket: HubSocket,
+    targets: readonly RealtimeSubscriptionTarget[],
+    timelineTags?: Readonly<Record<string, string | null>>,
+  ): void {
+    if (targets.length === 0) {
       return;
     }
-    this.watchedTargets.update([{ key, target: { ...target } }], []);
-    if (target.kind === "thread-timeline" && typeof timelineTag === "string") {
+    this.registerClient(socket);
+    const subscriptions = this.clientKeysBySocket.get(socket);
+    const visible = !this.hiddenClients.has(socket);
+    const starts: WatchedTargetStart[] = [];
+    const tagged: Array<[ThreadTimelineSubscriptionTarget, string]> = [];
+    for (const target of targets) {
+      const key = subscriptionKey(target);
+      subscriptions?.set(key, target);
+      const sockets = this.clientSocketsByKey.get(key) ?? new Set<HubSocket>();
+      sockets.add(socket);
+      this.clientSocketsByKey.set(key, sockets);
+      if (target.kind === "thread-timeline" && timelineTags !== undefined) {
+        const tag = timelineTags[key] ?? null;
+        const tags = this.timelineTagsBySocket.get(socket) ?? new Map();
+        tags.set(key, tag);
+        this.timelineTagsBySocket.set(socket, tags);
+        if (tag !== null) {
+          tagged.push([target, tag]);
+        }
+      }
+      if (visible) {
+        starts.push({ key, target: { ...target } });
+      }
+    }
+    if (!visible) {
+      return;
+    }
+    this.watchedTargets.update(starts, []);
+    for (const [target, tag] of tagged) {
       for (const listener of [...this.timelineTagListeners]) {
-        listener(target, timelineTag);
+        listener(target, tag);
       }
     }
   }
 
   unsubscribe(socket: HubSocket, target: RealtimeSubscriptionTarget): void {
-    const key = subscriptionKey(target);
-    this.clientKeysBySocket.get(socket)?.delete(key);
-    this.timelineTagsBySocket.get(socket)?.delete(key);
+    this.unsubscribeMany(socket, [target]);
+  }
 
-    const sockets = this.clientSocketsByKey.get(key);
-    if (!sockets) {
-      return;
-    }
-    sockets.delete(socket);
-    if (sockets.size === 0) {
-      this.clientSocketsByKey.delete(key);
-    }
-    if (!this.isWatched(key)) {
-      this.watchedTargets.update([], [key]);
-    }
+  unsubscribeMany(
+    socket: HubSocket,
+    targets: readonly RealtimeSubscriptionTarget[],
+  ): void {
+    this.unsubscribeKeys(socket, targets.map(subscriptionKey));
   }
 
   onThreadTimelineTag(listener: ThreadTimelineTagListener): () => void {
