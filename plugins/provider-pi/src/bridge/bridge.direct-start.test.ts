@@ -321,6 +321,69 @@ it.each(["thread/stop", "thread/discard"])(
   TEST_TIMEOUT_MS,
 );
 
+it(
+  "holds turns until the direct start is verified",
+  async () => {
+    const threadId = "thr_direct_unverified";
+    const model = "fake-provider/fake-model";
+    const turnParams = {
+      threadId,
+      providerThreadId: "pi_unused",
+      clientRequestId: "creq_ab23456789",
+      input: [{ type: "text", text: "hello", mentions: [] }],
+      options: optionsFor(model),
+    };
+    vi.stubEnv("FAKE_PI_STARTUP_DELAY_MS", "1000");
+    const starting = start(threadId, model);
+    await harness.waitFor(
+      () => spawns().length === 1,
+      "the direct attempt to start",
+    );
+    const early = await Promise.all([
+      request("turn/start", turnParams),
+      request("turn/steer", { ...turnParams, expectedTurnId: "turn_1" }),
+    ]);
+    for (const response of early) {
+      expect(response.error).toMatchObject({
+        message: "No active pi session",
+      });
+    }
+    const started = await starting;
+    expect(started.error, JSON.stringify(started)).toBeUndefined();
+    expect(logLines(commandLog)).not.toContain("prompt");
+    expect(logLines(commandLog)).not.toContain("steer");
+    const turn = await request("turn/start", {
+      ...turnParams,
+      providerThreadId: providerThreadIdOf(started),
+    });
+    expect(turn.error, JSON.stringify(turn)).toBeUndefined();
+    expect(logLines(commandLog)).toContain("prompt");
+    expect(spawns()).toHaveLength(1);
+  },
+  TEST_TIMEOUT_MS,
+);
+
+it(
+  "reports a failed model list for a mismatched live model and starts no other process",
+  async () => {
+    vi.stubEnv("FAKE_PI_MISMATCH_FIRST_SPAWN", "1");
+    vi.stubEnv(
+      "FAKE_PI_SPAWN_COUNTER_FILE",
+      join(harness.workspaceDir, "spawn-count"),
+    );
+    vi.stubEnv("FAKE_PI_AVAILABLE_MODELS_FAILURE", "reject");
+    const response = await start(
+      "thr_direct_mismatch_fail",
+      "fake-provider/fake-mini",
+    );
+    expect(response.error).toMatchObject({
+      message: expect.stringContaining("model listing failed"),
+    });
+    expect(spawns()).toHaveLength(1);
+  },
+  TEST_TIMEOUT_MS,
+);
+
 async function startUntilFallbackLookup(threadId: string) {
   vi.stubEnv("FAKE_PI_STARTUP_DELAY_MS", "1000");
   const starting = start(threadId, "vendor/slash-model");

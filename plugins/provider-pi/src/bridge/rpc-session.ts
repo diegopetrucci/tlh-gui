@@ -608,16 +608,16 @@ export class PiRpcSession {
     }
     await this.awaitReady(readinessTimeoutMs(), child);
     if (directModel) {
+      const reply = availableModelsReplySchema.safeParse(await modelsRequest);
+      if (!reply.success) {
+        throw new Error("pi returned a malformed model list");
+      }
       if (
         state.model?.provider === "unknown" ||
         state.model?.provider !== directModel.provider ||
         state.model.id !== directModel.id
       ) {
         throw new PiDirectModelRejectedError(directModel);
-      }
-      const reply = availableModelsReplySchema.safeParse(await modelsRequest);
-      if (!reply.success) {
-        throw new Error("pi returned a malformed model list");
       }
       const listed = reply.data.models.some((entry) => {
         const model = availableModelIdentitySchema.safeParse(entry);

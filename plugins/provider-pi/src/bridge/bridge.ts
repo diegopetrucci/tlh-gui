@@ -260,6 +260,7 @@ interface ThreadSession {
   session: PiRpcSession;
   sessionSerial: number;
   closing: boolean;
+  unverified: boolean;
   providerThreadId: string;
   cwd: string;
   construction: PiSessionParams;
@@ -1010,6 +1011,7 @@ function openPiThreadSession(args: {
     session,
     sessionSerial,
     closing: false,
+    unverified: false,
     providerThreadId,
     cwd: params.cwd,
     construction: params,
@@ -1088,10 +1090,12 @@ async function constructPiThreadSession(
   let rejected: ThreadSession | undefined;
   if (directModel) {
     const attempt = open(directModel);
+    attempt.unverified = true;
     try {
-      return await startPiThreadSession(threadId, attempt, () =>
-        attempt.session.startDirect(),
-      );
+      return await startPiThreadSession(threadId, attempt, async () => {
+        await attempt.session.startDirect();
+        attempt.unverified = false;
+      });
     } catch (error) {
       if (!(error instanceof PiDirectModelRejectedError)) throw error;
       attempt.closing = true;
@@ -1520,7 +1524,7 @@ async function handleTurnStart(
   params: TurnStartParams,
 ): Promise<void> {
   const liveSession = sessions.get(params.threadId);
-  if (!liveSession || liveSession.closing) {
+  if (!liveSession || liveSession.closing || liveSession.unverified) {
     sendError(id, -32000, "No active pi session");
     return;
   }
@@ -1646,7 +1650,7 @@ async function handleTurnSteer(
   params: TurnSteerParams,
 ): Promise<void> {
   const threadSession = sessions.get(params.threadId);
-  if (!threadSession || threadSession.closing) {
+  if (!threadSession || threadSession.closing || threadSession.unverified) {
     sendError(id, -32000, "No active pi session");
     return;
   }
