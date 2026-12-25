@@ -65,6 +65,7 @@ import {
   readPiSessionFileState,
 } from "./session-cwd.js";
 import { BB_PI_EXTENSION_SOURCE } from "./bb-pi-extension.js";
+import { writeSharedExtensionFile } from "./extension-file.js";
 import {
   createExtensionUiCoordinator,
   type ExtensionUiCoordinator,
@@ -322,9 +323,16 @@ function requireScratchDir(): string {
 
 function requireExtensionPath(): string {
   if (extensionPath === null) {
-    const path = join(requireScratchDir(), "bb-pi-extension.mjs");
-    writeFileSync(path, BB_PI_EXTENSION_SOURCE, "utf8");
-    extensionPath = path;
+    if (bridgeDataDir === undefined) {
+      const path = join(requireScratchDir(), "bb-pi-extension.mjs");
+      writeFileSync(path, BB_PI_EXTENSION_SOURCE, "utf8");
+      extensionPath = path;
+    } else {
+      extensionPath = writeSharedExtensionFile(
+        bridgeDataDir,
+        BB_PI_EXTENSION_SOURCE,
+      );
+    }
   }
   return extensionPath;
 }
