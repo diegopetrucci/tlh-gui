@@ -6,10 +6,13 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   realpathSync,
   renameSync,
   rmSync,
   statSync,
+  symlinkSync,
+  unlinkSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -21,6 +24,7 @@ const MARKER = ".tlh-restore-incomplete";
 const INSTALL_STAMP = ".bb-env-setup-install-hash";
 const WORKERS = 4;
 const KEEP = 2;
+const CLAIM_LIFETIME = 10 * 60 * 1000;
 const INPUT_NAMES = [
   "package.json",
   "pnpm-lock.yaml",
@@ -578,6 +582,46 @@ function retire(cache, key) {
   }
 }
 
+function isHeld(claim) {
+  try {
+    return (
+      Date.now() - lstatSync(claim).mtimeMs < CLAIM_LIFETIME &&
+      isAlive(Number(readlinkSync(claim)))
+    );
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    return false;
+  }
+}
+
+function releaseClaim(claim) {
+  try {
+    unlinkSync(claim);
+  } catch {
+    return;
+  }
+}
+
+function claimPublish(cache, key) {
+  const prefix = `.claim-${key}-`;
+  const earlier = readdirSync(cache)
+    .filter((name) => name.startsWith(prefix))
+    .map((name) => Number(name.slice(prefix.length)));
+  const latest = Math.max(0, ...earlier);
+  if (latest > 0 && isHeld(join(cache, `${prefix}${latest}`))) return null;
+  const claim = join(cache, `${prefix}${latest + 1}`);
+  try {
+    symlinkSync(String(process.pid), claim);
+  } catch (error) {
+    if (error.code === "EEXIST") return null;
+    throw error;
+  }
+  for (const generation of earlier) {
+    releaseClaim(join(cache, `${prefix}${generation}`));
+  }
+  return claim;
+}
+
 async function publish(expected) {
   const key = cacheKey();
   if (key !== expected) {
@@ -589,10 +633,26 @@ async function publish(expected) {
   mkdirSync(cache, { recursive: true });
   sweep(cache);
   const entry = join(cache, key);
-  if (existsSync(entry)) {
+  const alreadyCached = () => {
+    if (!existsSync(entry)) return false;
     console.error(`[nm-cache] already cached ${key}`);
+    return true;
+  };
+  if (alreadyCached()) return;
+  const claim = claimPublish(cache, key);
+  if (!claim) {
+    console.error(`[nm-cache] another setup is publishing ${key}`);
     return;
   }
+  try {
+    if (!alreadyCached()) await publishEntry(cache, key);
+  } finally {
+    releaseClaim(claim);
+  }
+}
+
+async function publishEntry(cache, key) {
+  const entry = join(cache, key);
   const directories = moduleDirectories();
   if (!directories.includes("node_modules")) {
     throw new Error("publish failed: there is no root node_modules");
@@ -632,7 +692,7 @@ async function publish(expected) {
       return;
     }
   } finally {
-    rmSync(temporary, { recursive: true, force: true });
+    retire(cache, basename(temporary));
   }
   evict(cache);
   console.error(`[nm-cache] published ${key}`);

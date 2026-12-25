@@ -3,6 +3,7 @@ import {
   chmodSync,
   existsSync,
   lstatSync,
+  lutimesSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -77,7 +78,9 @@ const beforeRename = (statement) =>
     import { syncBuiltinESMExports } from "node:module";
     const rename = fs.renameSync;
     fs.renameSync = (from, to) => {
-      if (from.includes("/.tmp-")) { ${statement} }
+      if (from.includes("/.tmp-") && !to.includes("/.trash-")) {
+        ${statement}
+      }
       return rename(from, to);
     };
     syncBuiltinESMExports();
@@ -198,6 +201,96 @@ function publish(root, options) {
   const key = keyOf(root);
   assertSuccess(run(root, ["publish", key], options));
   return key;
+}
+
+const gates = (claiming) =>
+  preload(`
+  import fs from "node:fs";
+  import { syncBuiltinESMExports } from "node:module";
+  const stop = (stage) => {
+    fs.writeSync(3, stage + "\\n");
+    fs.readSync(4, Buffer.alloc(1));
+  };
+  const symlink = fs.symlinkSync;
+  fs.symlinkSync = (target, path, ...rest) => {
+    if (${claiming} && String(path).includes("/.claim-")) stop("claiming");
+    return symlink(target, path, ...rest);
+  };
+  const rename = fs.renameSync;
+  fs.renameSync = (from, to) => {
+    if (from.includes("/.tmp-") && !to.includes("/.trash-")) stop("cloned");
+    return rename(from, to);
+  };
+  syncBuiltinESMExports();
+`);
+
+function gatedPublish(cwd, key, { claiming = false } = {}) {
+  const child = spawn(
+    process.execPath,
+    [...gates(claiming), SCRIPT, "publish", key],
+    {
+      cwd,
+      env: environment,
+      stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"],
+    },
+  );
+  const stages = [];
+  let waiting = () => {};
+  let stderr = "";
+  child.stderr.on("data", (chunk) => (stderr += chunk));
+  child.stdio[3].on("data", (chunk) => {
+    stages.push(...String(chunk).split("\n").filter(Boolean));
+    waiting();
+  });
+  child.stdio[4].on("error", () => {});
+  const closed = new Promise((resolve) => {
+    child.on("close", (status) => {
+      resolve({ status, stderr });
+      waiting();
+    });
+  });
+  const reaches = (stage) =>
+    new Promise((resolve) => {
+      waiting = () => {
+        if (stages.includes(stage) || stages.includes("cloned")) resolve(true);
+        else if (child.exitCode !== null || child.signalCode !== null) {
+          resolve(false);
+        }
+      };
+      waiting();
+    });
+  const release = () => child.stdio[4].write("x");
+  return { child, closed, reaches, release };
+}
+
+async function holdPublish(cwd, key) {
+  const publisher = gatedPublish(cwd, key);
+  assert.equal(await publisher.reaches("cloned"), true);
+  return publisher;
+}
+
+const noClone = patchBuiltin(
+  "child_process",
+  "spawn",
+  `(command, ...rest) => {
+    if (command === "/usr/bin/perl") throw new Error("cloned");
+    return original(command, ...rest);
+  }`,
+);
+
+const noDelete = patchBuiltin(
+  "child_process",
+  "spawn",
+  `(command, ...rest) =>
+    original(command === "/bin/rm" ? "/usr/bin/true" : command, ...rest)`,
+);
+
+function assertSkipped(result) {
+  assertSuccess(result);
+  assert.match(
+    result.stderr,
+    /^\[nm-cache\] another setup is publishing [0-9a-f]{64}\n$/,
+  );
 }
 
 async function until(condition) {
@@ -808,7 +901,7 @@ void describe("cache", { skip: CLONE_SKIP }, () => {
     assert.deepEqual(listCache(root), [key]);
   });
 
-  void it("discards its copy when another publish wins the rename", () => {
+  void it("discards its copy when another publish wins the rename", async () => {
     const { root } = fixture();
     install(root);
     const key = keyOf(root);
@@ -819,9 +912,144 @@ void describe("cache", { skip: CLONE_SKIP }, () => {
     });
     assertSuccess(result);
     assert.match(result.stderr, /first/);
-    assert.deepEqual(listCache(root), [key]);
+    assert.deepEqual(entries(root), [key]);
     assert.deepEqual(readdirSync(join(cacheOf(root), key)), ["winner"]);
+    await until(() => listCache(root).length === 1);
   });
+
+  const drops = [
+    [
+      "it loses the rename",
+      beforeRename(`fs.mkdirSync(to); fs.writeFileSync(to + "/winner", "");`),
+      0,
+    ],
+    [
+      "it fails",
+      beforeRename(`throw Object.assign(new Error("denied"), {
+        code: "EACCES",
+      });`),
+      1,
+    ],
+  ];
+  for (const [name, node, status] of drops) {
+    void it(`leaves deleting its copy to the background when ${name}`, () => {
+      const { root } = fixture();
+      install(root);
+      const key = keyOf(root);
+      const result = run(root, ["publish", key], {
+        node: [...node, ...noDelete],
+      });
+      assert.equal(result.status, status, result.stderr);
+      const hidden = listCache(root).filter((item) => item.startsWith("."));
+      assert.equal(hidden.length, 1, String(hidden));
+      assert.ok(hidden[0].startsWith(`.trash-.tmp-${key}-`), hidden[0]);
+      assert.ok(existsSync(join(cacheOf(root), hidden[0], "tree")));
+    });
+  }
+
+  void it("skips only the key that a live publisher holds", async () => {
+    const repository = fixture();
+    const { root } = repository;
+    install(root);
+    const key = keyOf(root);
+    const holder = await holdPublish(root, key);
+    try {
+      const second = worktree(repository, "second");
+      install(second);
+      assertSkipped(run(second, ["publish", key], { node: noClone }));
+      assert.deepEqual(entries(root), []);
+      write(second, "pnpm-lock.yaml", "other\n");
+      const other = publish(second);
+      assert.deepEqual(entries(root), [other]);
+      holder.release();
+      assert.equal((await holder.closed).status, 0);
+      assert.deepEqual(listCache(root), [key, other].sort());
+      assertSuccess(run(worktree(repository, "next"), ["restore"]));
+    } finally {
+      holder.child.kill("SIGKILL");
+    }
+  });
+
+  const abandonments = [
+    [
+      "whose publisher was killed",
+      async (holder) => {
+        holder.child.kill("SIGKILL");
+        await holder.closed;
+      },
+    ],
+    [
+      "that has expired",
+      (_, root) => {
+        const claims = listCache(root).filter((name) =>
+          name.startsWith(".claim-"),
+        );
+        assert.equal(claims.length, 1);
+        lutimesSync(join(cacheOf(root), claims[0]), 1000, 1000);
+      },
+    ],
+  ];
+  for (const [name, abandon] of abandonments) {
+    void it(`is not blocked by a claim ${name}`, async () => {
+      const { root } = fixture();
+      install(root);
+      const key = keyOf(root);
+      const holder = await holdPublish(root, key);
+      try {
+        assertSkipped(run(root, ["publish", key], { node: noClone }));
+        await abandon(holder, root);
+        const result = run(root, ["publish", key]);
+        assertSuccess(result);
+        assert.match(result.stderr, /published/);
+        assert.deepEqual(entries(root), [key]);
+        assert.deepEqual(
+          listCache(root).filter((item) => item.startsWith(".claim-")),
+          [],
+        );
+      } finally {
+        holder.child.kill("SIGKILL");
+      }
+    });
+  }
+
+  for (const [name, abandoned] of [
+    ["", false],
+    [" after a publisher was killed", true],
+  ]) {
+    void it(`clones once for simultaneous publishes${name}`, async () => {
+      const repository = fixture();
+      const { root } = repository;
+      install(root);
+      const expected = snapshot(root);
+      const key = keyOf(root);
+      if (abandoned) {
+        const holder = await holdPublish(root, key);
+        holder.child.kill("SIGKILL");
+        await holder.closed;
+      }
+      const publishers = Array.from({ length: 3 }, () =>
+        gatedPublish(root, key, { claiming: true }),
+      );
+      try {
+        await Promise.all(publishers.map((item) => item.reaches("claiming")));
+        publishers.forEach((item) => item.release());
+        const cloned = await Promise.all(
+          publishers.map((item) => item.reaches("cloned")),
+        );
+        assert.equal(cloned.filter(Boolean).length, 1);
+        publishers.forEach((item) => item.release());
+        for (const item of publishers) {
+          assert.equal((await item.closed).status, 0);
+        }
+      } finally {
+        publishers.forEach((item) => item.child.kill("SIGKILL"));
+      }
+      assert.deepEqual(entries(root), [key]);
+      const target = worktree(repository, "next");
+      assertSuccess(run(target, ["restore"]));
+      assert.deepEqual(snapshot(target), expected);
+    });
+  }
 
   void it("leaves no usable entry when killed and sweeps it later", async () => {
     const repository = fixture();
@@ -833,7 +1061,7 @@ void describe("cache", { skip: CLONE_SKIP }, () => {
     });
     assert.equal(killed.signal, "SIGKILL");
     assert.deepEqual(entries(root), []);
-    assert.equal(listCache(root).length, 1);
+    assert.equal(listCache(root).length, 2);
     assertFailure(run(worktree(repository, "next"), ["restore"]), /miss/);
 
     const running = `.tmp-other-${process.pid}`;
