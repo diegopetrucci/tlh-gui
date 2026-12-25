@@ -172,9 +172,9 @@ returns it and refreshes it in the background.
 
 In the reloaded thread, removed or re-described commands linger until that cache
 refreshes. In other threads, a removed command stays listed until that thread's
-own stored list is next published: its Pi process starts again, it reloads, or
-Pi handles a command without an agent run. An ordinary turn on a running process
-does not publish it.
+Pi process loads its commands again: the process starts again, the thread is
+sent `/reload`, or an extension command calls `ctx.reload()`. An ordinary turn
+or an unrelated command does not remove it.
 
 ## Environment
 
