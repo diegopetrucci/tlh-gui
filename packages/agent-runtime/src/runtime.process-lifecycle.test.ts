@@ -1484,12 +1484,16 @@ describe("createAgentRuntime process lifecycle", () => {
     {
       name: "strips inherited",
       explicitEnv: {},
-      expected: "missing|missing|missing|adapter-session",
+      expected: "missing|missing|missing|adapter-session|missing",
     },
     {
       name: "keeps explicit override over inherited",
-      explicitEnv: { TICKETS_DIR: "/tmp/explicit-tickets" },
-      expected: "/tmp/explicit-tickets|missing|missing|adapter-session",
+      explicitEnv: {
+        TICKETS_DIR: "/tmp/explicit-tickets",
+        REX_BLOCK: "explicit-block",
+      },
+      expected:
+        "/tmp/explicit-tickets|missing|missing|adapter-session|explicit-block",
     },
   ];
 
@@ -1500,6 +1504,7 @@ describe("createAgentRuntime process lifecycle", () => {
       vi.stubEnv("TLH_TICKETS_DIR_AUTO", "1");
       vi.stubEnv("PI_SUBAGENT_CHILD", "1");
       vi.stubEnv("PI_SESSION_ID", "inherited-session");
+      vi.stubEnv("REX_BLOCK", "inherited-block");
       const envScript = join(tmpDir, "agent-session-env-provider.cjs");
       writeFileSync(
         envScript,
@@ -1507,7 +1512,8 @@ describe("createAgentRuntime process lifecycle", () => {
         process.env.TICKETS_DIR ?? "missing",
         process.env.TLH_TICKETS_DIR_AUTO ?? "missing",
         process.env.PI_SUBAGENT_CHILD ?? "missing",
-        process.env.PI_SESSION_ID ?? "missing"
+        process.env.PI_SESSION_ID ?? "missing",
+        process.env.REX_BLOCK ?? "missing"
       ];
       process.stderr.write(values.join("|") + "\\n");
       setInterval(() => {}, 1000);`,

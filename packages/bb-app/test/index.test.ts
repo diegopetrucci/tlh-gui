@@ -817,12 +817,14 @@ describe("bb-app launcher", () => {
         PI_SUBAGENT_RUN_ID: "run_parent",
         PI_SUBAGENT_PI_BINARY: "/bin/pi",
         TLH_PROGRAM_STATUS: "ok",
+        REX_BLOCK: "1",
       },
       homeDir: "/home/tester",
       options: { help: false },
       serverUrlMode: "local",
     });
 
+    expect(runtime.serverEnv.REX_BLOCK).toBeUndefined();
     expect(runtime.serverEnv.TICKETS_DIR).toBeUndefined();
     expect(runtime.serverEnv.PI_SUBAGENT_RUN_ID).toBeUndefined();
     expect(runtime.serverEnv.PI_SUBAGENT_PI_BINARY).toBe("/bin/pi");
@@ -837,6 +839,7 @@ describe("bb-app launcher", () => {
       env: runtime.env,
       serverUrl: runtime.context.serverUrl,
     });
+    expect(daemonEnv.REX_BLOCK).toBeUndefined();
     expect(daemonEnv.TICKETS_DIR).toBeUndefined();
     expect(daemonEnv.PI_SUBAGENT_RUN_ID).toBeUndefined();
     expect(daemonEnv.PI_SUBAGENT_PI_BINARY).toBe("/bin/pi");

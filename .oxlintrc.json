@@ -137,7 +137,10 @@
       }
     },
     {
-      "files": ["packages/process-utils/src/host-toolchain.ts"],
+      "files": [
+        "packages/process-utils/src/agent-session-env.ts",
+        "packages/process-utils/src/host-toolchain.ts"
+      ],
       "rules": {
         "no-restricted-imports": "off",
         "bb/no-blocking-child-process-call": "off"

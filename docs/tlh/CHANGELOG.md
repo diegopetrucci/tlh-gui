@@ -2,6 +2,10 @@
 
 ## Unreleased (tlh-gui)
 
+### Launching from a Rex terminal
+
+- Starting tlh from a Rex pane no longer passes that pane to the app and its agents: agents are no longer told they run in a Rex terminal, so they stop renaming your Rex session, and on macOS commit signing keeps working after the pane closes because the pane's SSH agent socket is swapped for the one a Finder launch gets.
+
 ### Setup guide
 
 - Sign in to TLH from the setup guide now types `/login` in the terminal for you, as it already did for Pi, and the sign-in and expired-session hints tell you to run the command and then type `/login`.
