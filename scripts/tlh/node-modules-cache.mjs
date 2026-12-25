@@ -15,7 +15,7 @@ import {
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
-const FORMAT = "1";
+const FORMAT = "2";
 const PLACEHOLDER = "/__tlh_node_modules_cache__";
 const MARKER = ".tlh-restore-incomplete";
 const INSTALL_STAMP = ".bb-env-setup-install-hash";
@@ -28,6 +28,7 @@ const INPUT_NAMES = [
   ".npmrc",
   ".pnpmfile.cjs",
 ];
+const MANIFEST_NAMES = ["package.json", "package.yaml", "package.json5"];
 const INSTALL_SCRIPTS = ["preinstall", "install", "postinstall"];
 const ROOT_SCRIPTS = [
   ...INSTALL_SCRIPTS,
@@ -117,6 +118,93 @@ function assertNoInstallScripts(path, content) {
   }
 }
 
+function workspacePatterns(content) {
+  const lines = content.toString("utf8").split(/\r?\n/);
+  const starts = lines.flatMap((line, index) =>
+    /^packages:\s*(#.*)?$/.test(line) ? [index] : [],
+  );
+  const patterns = [];
+  let indentation;
+  if (starts.length === 1) {
+    for (const line of lines.slice(starts[0] + 1)) {
+      if (/^\s*(#.*)?$/.test(line)) continue;
+      if (/^[^\s#-]/.test(line)) break;
+      const item =
+        /^( *)- +(?:"([^"\\]*)"|'([^']*)'|([A-Za-z0-9_][^\s#]*))\s*(?:\s#.*)?$/.exec(
+          line,
+        );
+      indentation ??= item?.[1];
+      if (!item || item[1] !== indentation) {
+        throw new Error("bypassed: cannot read pnpm-workspace.yaml packages");
+      }
+      patterns.push(item[2] ?? item[3] ?? item[4]);
+    }
+  }
+  if (patterns.length === 0) {
+    throw new Error("bypassed: cannot read pnpm-workspace.yaml packages");
+  }
+  return patterns;
+}
+
+function matchingDirectories([segment, ...rest], relative = "") {
+  if (segment === undefined) return [relative];
+  let names = [segment];
+  if (segment === "*") {
+    try {
+      names = readdirSync(join(root, relative)).filter(
+        (name) => name !== "node_modules" && name !== "bower_components",
+      );
+    } catch (error) {
+      if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
+      return [];
+    }
+  }
+  return names.flatMap((name) =>
+    matchingDirectories(rest, relative ? `${relative}/${name}` : name),
+  );
+}
+
+function workspaceDirectories(content) {
+  const included = [];
+  const excluded = [];
+  for (const pattern of workspacePatterns(content)) {
+    const negated = /^!\*\*\/((?:[A-Za-z0-9_@.-]|\*(?!\*))+)$/.exec(pattern);
+    const segments = pattern.split("/");
+    if (negated) {
+      const name = negated[1].replaceAll(".", "\\.").replaceAll("*", ".*");
+      excluded.push(new RegExp(`^${name}$`));
+    } else if (
+      segments.every((segment) =>
+        /^(\*|(?!\.\.?$)[A-Za-z0-9_@.-]+)$/.test(segment),
+      )
+    ) {
+      included.push(segments);
+    } else {
+      throw new Error(`bypassed: unsupported workspace pattern ${pattern}`);
+    }
+  }
+  return included
+    .flatMap((segments) => matchingDirectories(segments))
+    .filter((path) => !excluded.some((name) => name.test(basename(path))));
+}
+
+function assertWorkspaceListed(listed) {
+  const content = readInput("pnpm-workspace.yaml");
+  if (!content) return;
+  for (const directory of workspaceDirectories(content)) {
+    for (const name of MANIFEST_NAMES) {
+      const path = `${directory}/${name}`;
+      if (!existsSync(join(root, path))) continue;
+      if (realpathSync(join(root, path)) !== join(root, path)) {
+        throw new Error(`bypassed: ${path} is behind a symlink`);
+      }
+      if (!listed.has(path)) {
+        throw new Error(`bypassed: ${path} is not a git-listed input`);
+      }
+    }
+  }
+}
+
 function cacheKey() {
   if (realpathSync(git("rev-parse", "--show-toplevel").trim()) !== root) {
     throw new Error("not at the worktree root");
@@ -161,6 +249,7 @@ function cacheKey() {
     hash.update(content);
     assertNoInstallScripts(path, content);
   }
+  assertWorkspaceListed(new Set(listed));
   return hash.digest("hex");
 }
 
@@ -173,9 +262,9 @@ function exists(path) {
   }
 }
 
-function moduleDirectories(relative = "") {
+function moduleDirectories(relative = "", base = root) {
   const found = [];
-  for (const entry of readdirSync(join(root, relative), {
+  for (const entry of readdirSync(join(base, relative), {
     withFileTypes: true,
   })) {
     const path = relative ? `${relative}/${entry.name}` : entry.name;
@@ -183,9 +272,9 @@ function moduleDirectories(relative = "") {
     else if (
       entry.isDirectory() &&
       entry.name !== ".git" &&
-      !exists(join(root, path, ".git"))
+      !exists(join(base, path, ".git"))
     ) {
-      found.push(...moduleDirectories(path));
+      found.push(...moduleDirectories(path, base));
     }
   }
   return found.sort();
@@ -244,14 +333,14 @@ async function cloneAll(from, to, jobs) {
   if (failure) throw failure;
 }
 
-function cloneJobs(directories) {
+function cloneJobs(directories, base = root) {
   const jobs = [];
-  for (const name of readdirSync(join(root, "node_modules"))) {
+  for (const name of readdirSync(join(base, "node_modules"))) {
     if (name === MARKER || name === INSTALL_STAMP || name === ".pnpm") continue;
     jobs.push(`node_modules/${name}`);
   }
-  if (existsSync(join(root, "node_modules/.pnpm"))) {
-    for (const name of readdirSync(join(root, "node_modules/.pnpm"))) {
+  if (existsSync(join(base, "node_modules/.pnpm"))) {
+    for (const name of readdirSync(join(base, "node_modules/.pnpm"))) {
       jobs.push(`node_modules/.pnpm/${name}`);
     }
   }
@@ -328,6 +417,10 @@ function readList(path) {
   throw new EntryFault(`${basename(path)} is not a list of paths`);
 }
 
+function listsDigest(lists) {
+  return createHash("sha256").update(JSON.stringify(lists)).digest("hex");
+}
+
 function restoreLauncher(path) {
   let rewritten;
   try {
@@ -374,10 +467,28 @@ async function restore() {
   console.error(`[nm-cache] restored ${key}`);
 }
 
+function assertCompleteJobs(tree, jobs) {
+  let expected;
+  try {
+    expected = cloneJobs(moduleDirectories("", tree), tree);
+  } catch (error) {
+    if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
+    throw new EntryFault(error.message);
+  }
+  if (JSON.stringify(expected.sort()) !== JSON.stringify([...jobs].sort())) {
+    throw new EntryFault("jobs.json does not match the cached tree");
+  }
+}
+
 async function restoreEntry(entry) {
   const directories = readList(join(entry, "directories.json"));
   const jobs = readList(join(entry, "jobs.json"));
   const launchers = readList(join(entry, "launchers.json"));
+  assertCompleteJobs(join(entry, "tree"), jobs);
+  const [digest] = readList(join(entry, "digest.json"));
+  if (digest !== listsDigest([directories, jobs, launchers])) {
+    throw new EntryFault("the saved lists changed since publish");
+  }
   for (const path of directories) {
     if (!existsSync(join(root, dirname(path)))) {
       throw new Error(`${dirname(path)} is missing from the worktree`);
@@ -508,6 +619,9 @@ async function publish(expected) {
     writeList(join(temporary, "directories.json"), directories);
     writeList(join(temporary, "jobs.json"), jobs);
     writeList(join(temporary, "launchers.json"), launchers);
+    writeList(join(temporary, "digest.json"), [
+      listsDigest([directories, jobs, launchers]),
+    ]);
     const now = new Date();
     utimesSync(temporary, now, now);
     try {

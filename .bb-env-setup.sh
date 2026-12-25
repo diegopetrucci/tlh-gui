@@ -79,7 +79,7 @@ if run_step "pnpm install" pnpm install && [ -n "${current_hash}" ]; then
     exit 0
   fi
   if [ -n "${publish_key}" ]; then
-    node "${NODE_MODULES_CACHE}" publish "${publish_key}"
+    node "${NODE_MODULES_CACHE}" publish "${publish_key}" || log "Warning: could not publish the node_modules cache"
   fi
   printf '%s\n' "${current_hash}" > "${INSTALL_STAMP}"
 fi

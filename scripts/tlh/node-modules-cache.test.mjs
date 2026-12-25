@@ -160,6 +160,13 @@ function snapshot(root) {
   return entries;
 }
 
+function dropListed(entry, list, dropped) {
+  const path = join(entry, list);
+  const items = JSON.parse(readFileSync(path, "utf8"));
+  assert.ok(items.includes(dropped));
+  writeFileSync(path, JSON.stringify(items.filter((item) => item !== dropped)));
+}
+
 function assertNoModules(root) {
   assert.equal(existsSync(join(root, "node_modules")), false);
   assert.equal(existsSync(join(root, "packages/a/node_modules")), false);
@@ -281,6 +288,77 @@ void describe("key and bypass", () => {
       /packages\/a\/package\.json is behind a symlink/,
     );
   });
+
+  const unlisted = [
+    [
+      "is a symlink",
+      ({ temp, root }) => {
+        write(temp, "elsewhere/package.json", '{"name":"extra"}\n');
+        symlinkSync(join(temp, "elsewhere"), join(root, "packages/extra"));
+      },
+      /packages\/extra\/package\.json is behind a symlink/,
+    ],
+    [
+      "is ignored by git",
+      ({ root }) => {
+        write(root, ".git/info/exclude", "dist/\n");
+        write(root, "packages/dist/package.json", '{"name":"dist"}\n');
+      },
+      /packages\/dist\/package\.json is not a git-listed input/,
+    ],
+    [
+      "is a nested checkout",
+      ({ root }) => {
+        write(root, "packages/inner/package.json", '{"name":"inner"}\n');
+        git(join(root, "packages/inner"), "init", "--quiet");
+      },
+      /packages\/inner\/package\.json is not a git-listed input/,
+    ],
+    [
+      "has a package.yaml",
+      ({ root }) => write(root, "packages/yaml/package.yaml", "name: yaml\n"),
+      /packages\/yaml\/package\.yaml is not a git-listed input/,
+    ],
+  ];
+  for (const [name, arrange, pattern] of unlisted) {
+    void it(`bypasses when a workspace package ${name}`, () => {
+      const repository = fixture();
+      arrange(repository);
+      assertFailure(run(repository.root, ["key"], darwin), pattern);
+    });
+  }
+
+  void it("honours a negated workspace pattern", () => {
+    const { root } = fixture();
+    write(
+      root,
+      "pnpm-workspace.yaml",
+      "packages:\n  # comment\n  - \"packages/*\"\n  - '!**/.staged-*'\n\nallowed: true\n",
+    );
+    write(root, ".git/info/exclude", ".staged-*\n");
+    write(root, "packages/.staged-1/package.json", '{"name":"staged"}\n');
+    keyOf(root, darwin);
+  });
+
+  for (const workspace of [
+    'packages:\n  - "packages/**"\n',
+    'packages:\n  - "packages/a*"\n',
+    'packages:\n  - "{packages,apps}/*"\n',
+    'packages:\n  - "packages/*"\n  - "!packages/a"\n',
+    'packages:\n  - "../other"\n',
+    'packages: ["packages/*"]\n',
+    "packages:\n  - &first packages/*\n",
+    "catalog: {}\n",
+  ]) {
+    void it(`bypasses for the workspace file ${JSON.stringify(workspace)}`, () => {
+      const { root } = fixture();
+      write(root, "pnpm-workspace.yaml", workspace);
+      assertFailure(
+        run(root, ["key"], darwin),
+        /unsupported workspace pattern|cannot read pnpm-workspace\.yaml/,
+      );
+    });
+  }
 
   void it("leaves the modules of a nested checkout alone when cleaning", () => {
     const { root } = fixture();
@@ -423,6 +501,12 @@ void describe("cache", { skip: CLONE_SKIP }, () => {
         rmSync(join(entry, "tree/node_modules/.pnpm/other@1"), {
           recursive: true,
         }),
+      /does not match the cached tree/,
+    ],
+    [
+      "has a file that cannot be cloned",
+      (entry) =>
+        chmodSync(join(entry, "tree/node_modules/.pnpm/lock.yaml"), 0o000),
       /clone/,
     ],
     [
@@ -448,7 +532,36 @@ void describe("cache", { skip: CLONE_SKIP }, () => {
     [
       "has an incomplete jobs.json",
       (entry) => write(entry, "jobs.json", "[]"),
-      /was not restored/,
+      /does not match the cached tree/,
+    ],
+    [
+      "has a jobs.json that lost a package",
+      (entry) => dropListed(entry, "jobs.json", "node_modules/.pnpm/other@1"),
+      /does not match the cached tree/,
+    ],
+    [
+      "has a launchers.json that lost a launcher",
+      (entry) => dropListed(entry, "launchers.json", "node_modules/.bin/tool"),
+      /saved lists changed/,
+    ],
+    [
+      "has a directories.json that lost a directory",
+      (entry) =>
+        dropListed(entry, "directories.json", "packages/a/node_modules"),
+      /saved lists changed/,
+    ],
+    [
+      "lost a workspace node_modules from both lists",
+      (entry) => {
+        dropListed(entry, "jobs.json", "packages/a/node_modules");
+        write(entry, "directories.json", '["node_modules"]');
+        write(
+          entry,
+          "launchers.json",
+          JSON.stringify(["node_modules/.bin/tool"]),
+        );
+      },
+      /does not match the cached tree/,
     ],
   ];
   for (const [name, damage, pattern] of damages) {
@@ -632,11 +745,10 @@ void describe("cache", { skip: CLONE_SKIP }, () => {
           return original(command, args, options);
         }
         setImmediate(() => process.kill(process.pid, "SIGKILL"));
-        const wait = 'while kill -0 "$0" 2>/dev/null; do sleep 0.05; done';
         return original(
           "/bin/sh",
-          ["-c", wait + '; exec "$@"', String(process.pid), command, ...args],
-          { ...options, stdio: ["pipe", "inherit", "pipe"] },
+          ["-c", 'cat <&3 >/dev/null; exec "$@"', "sh", command, ...args],
+          { ...options, stdio: ["pipe", "inherit", "pipe", "pipe"] },
         );
       }`,
     );
@@ -758,10 +870,10 @@ install)
   echo dep > node_modules/.pnpm/dep@1/node_modules/dep/index.js
   printf '#!/bin/sh\\nexport NODE_PATH="%s/node_modules"\\n' "$root" > node_modules/.bin/tool
   cp node_modules/.bin/tool packages/a/node_modules/.bin/tool
-  [ -z "$FAKE_INSTALL_FAILS" ] || exit 1
+  [ -z "\${FAKE_INSTALL_FAILS:-}" ] || exit 1
   ;;
 run)
-  if [ -n "$FAKE_PREPARE_FAILS" ]; then
+  if [ -n "\${FAKE_PREPARE_FAILS:-}" ]; then
     echo left > node_modules/.left-by-prepare
     exit 1
   fi
@@ -926,6 +1038,22 @@ void describe("environment setup hook cache", { skip: CLONE_SKIP }, () => {
     });
   }
 
+  void it("writes the stamp when publish fails under inherited errexit", () => {
+    const repository = hookFixture();
+    const { root } = repository;
+    write(
+      repository.temp,
+      "bin/pnpm",
+      `${FAKE_PNPM}ln -s nowhere node_modules/gone\n`,
+    );
+    const result = hook(repository, root, { SHELLOPTS: "errexit" });
+    assert.deepEqual(result.calls, ["install"]);
+    assert.match(result.stderr, /dangling/);
+    assert.match(result.stdout, /Warning: could not publish/);
+    assert.match(readFileSync(join(root, STAMP), "utf8"), /^[0-9a-f]{64}\n$/);
+    assert.deepEqual(entries(root), []);
+  });
+
   void it("installs as before when git config turns the cache off", () => {
     const repository = hookFixture();
     const { root } = repository;
@@ -1025,19 +1153,25 @@ void describe("environment setup hook cache", { skip: CLONE_SKIP }, () => {
       const write = fs.writeFileSync;
       fs.writeFileSync = (path, ...rest) => {
         write(path, ...rest);
-        if (String(path).endsWith("/.bin/tool")) process.kill(0, "SIGKILL");
+        if (String(path).endsWith("/.bin/tool")) {
+          fs.writeSync(3, "ready");
+          fs.readFileSync(4);
+          process.kill(process.pid, "SIGKILL");
+        }
       };
       syncBuiltinESMExports();
     `;
     const signal = await new Promise((resolve) => {
-      spawn("sh", [HOOK], {
+      const shell = spawn("sh", [HOOK], {
         cwd: target,
-        detached: true,
-        stdio: "ignore",
+        stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"],
         env: hookEnvironment(repository, {
           NODE_OPTIONS: preload(kill).join("="),
         }),
-      }).on("close", (_, name) => resolve(name));
+      });
+      shell.stdio[3].once("data", () => shell.kill("SIGKILL"));
+      shell.once("exit", () => shell.stdio[4].end());
+      shell.on("close", (_, name) => resolve(name));
     });
     assert.equal(signal, "SIGKILL");
     assert.equal(existsSync(join(target, MARKER)), true);
