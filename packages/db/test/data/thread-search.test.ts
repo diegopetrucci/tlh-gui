@@ -879,6 +879,53 @@ describe("thread search data", () => {
     }
   });
 
+  it("uses original offsets for an accented query across ASCII and Unicode matches", () => {
+    const { db, project } = setup();
+    try {
+      const thread = createThread(db, noopNotifier, {
+        projectId: project.id,
+        providerId: "codex",
+        title: "CAFE cafe",
+      });
+      upsertThreadSearchSegments(db, {
+        segments: [
+          {
+            threadId: thread.id,
+            sourceKind: "assistant_message",
+            sourceKey: "event:1",
+            sourceSeq: 1,
+            text: "🔎 Café cafe\u0301, CAFE",
+          },
+        ],
+      });
+
+      const results = searchThreadsWithPendingInteractionState(db, {
+        query: "café",
+        limitPerGroup: 20,
+      });
+
+      expect(results.active.results[0]?.matches).toMatchObject([
+        {
+          sourceKind: "title",
+          highlightRanges: [
+            { start: 0, end: 4 },
+            { start: 5, end: 9 },
+          ],
+        },
+        {
+          sourceKind: "assistant_message",
+          highlightRanges: [
+            { start: 3, end: 7 },
+            { start: 8, end: 12 },
+            { start: 15, end: 19 },
+          ],
+        },
+      ]);
+    } finally {
+      closeConnection(db);
+    }
+  });
+
   it("highlights unicode61 accent-folded matches", () => {
     const { db, project } = setup();
     try {
