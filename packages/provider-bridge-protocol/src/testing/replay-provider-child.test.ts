@@ -505,3 +505,144 @@ it.each([false, true])(
   },
   15_000,
 );
+
+it.each([false, true])(
+  "answers Pi get_available_models without consuming the script unless it is recorded (recorded: %s)",
+  async (modelsRecorded) => {
+    const dir = mkdtempSync(join(tmpdir(), "bb-replay-pi-models-"));
+    const response = (id: string, command: string, data: object) => ({
+      id,
+      type: "response",
+      command,
+      success: true,
+      data,
+    });
+    const stateModel = { provider: "fake", id: "state-model" };
+    const listedModel = { provider: "fake", id: "listed-model" };
+    const laterModel = { provider: "fake", id: "later-segment-model" };
+    for (const [direction, entries] of [
+      [
+        "bridge→provider",
+        [
+          { seq: 1, message: { id: "bb-1", type: "get_state" } },
+          ...(modelsRecorded
+            ? [
+                {
+                  seq: 3,
+                  message: { id: "bb-2", type: "get_available_models" },
+                },
+              ]
+            : []),
+          { seq: 5, message: { id: "bb-3", type: "get_session_stats" } },
+          { seq: 7, message: { id: "bb-1", type: "get_state" } },
+          { seq: 9, message: { id: "bb-2", type: "get_available_models" } },
+        ],
+      ],
+      [
+        "provider→bridge",
+        [
+          {
+            seq: 2,
+            message: response("bb-1", "get_state", { model: stateModel }),
+          },
+          ...(modelsRecorded
+            ? [
+                {
+                  seq: 4,
+                  message: response("bb-2", "get_available_models", {
+                    models: [listedModel],
+                  }),
+                },
+              ]
+            : []),
+          {
+            seq: 6,
+            message: response("bb-3", "get_session_stats", {
+              marker: "recorded-stats",
+            }),
+          },
+          { seq: 8, message: response("bb-1", "get_state", {}) },
+          {
+            seq: 10,
+            message: response("bb-2", "get_available_models", {
+              models: [laterModel],
+            }),
+          },
+        ],
+      ],
+    ] as const) {
+      writeFileSync(
+        join(dir, `${direction}.ndjson`),
+        entries
+          .map(({ seq, message }) =>
+            JSON.stringify({
+              ts: seq,
+              run: 1,
+              seq,
+              dir: direction,
+              line: JSON.stringify(message),
+            }),
+          )
+          .join("\n") + "\n",
+      );
+    }
+    const child = spawn(
+      process.execPath,
+      [
+        fileURLToPath(new URL("./replay-provider-child.mjs", import.meta.url)),
+        "--recording",
+        dir,
+        "--dialect",
+        "pi-rpc",
+        "--state",
+        dir,
+      ],
+      {
+        stdio: ["pipe", "pipe", "pipe"],
+        env: {
+          ...process.env,
+          BB_PI_BRIDGE_CHANNEL:
+            process.platform === "win32"
+              ? `\\\\.\\pipe\\${dir.split(/[\\/]/).at(-1)}`
+              : join(dir, "unused-channel"),
+          BB_PI_BRIDGE_CHANNEL_TOKEN: "fixture",
+        },
+      },
+    );
+    const closed = once(child, "close");
+    let output = "";
+    let errors = "";
+    child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+      output += chunk;
+    });
+    child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
+      errors += chunk;
+    });
+    const send = (id: string, type: string) =>
+      child.stdin.write(`${JSON.stringify({ id, type })}\n`);
+    try {
+      send("initial", "get_state");
+      await expect
+        .poll(() => output, { timeout: 10_000 })
+        .toContain('"id":"initial"');
+      send("models", "get_available_models");
+      await expect
+        .poll(() => output)
+        .toContain(
+          JSON.stringify(
+            response("models", "get_available_models", {
+              models: modelsRecorded ? [listedModel] : [stateModel, laterModel],
+            }),
+          ),
+        );
+      send("usage", "get_session_stats");
+      await expect.poll(() => output).toContain('"marker":"recorded-stats"');
+      expect(errors).toBe("");
+    } finally {
+      child.kill();
+      await closed;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+  15_000,
+);

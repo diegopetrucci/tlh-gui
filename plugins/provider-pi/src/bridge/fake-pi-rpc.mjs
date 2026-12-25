@@ -96,12 +96,23 @@ function logProcessStep(step) {
   } catch {}
 }
 logProcessStep("spawn");
+const exitDelayMs = Number(process.env.FAKE_PI_EXIT_DELAY_MS ?? "0");
 let exiting = false;
+function finishExit() {
+  logProcessStep("exit");
+  process.exit(0);
+}
 function exit() {
   if (exiting) return;
   exiting = true;
-  logProcessStep("exit");
-  process.exit(0);
+  if (exitDelayMs > 0) {
+    if (process.env.FAKE_PI_COMMAND_LOG) {
+      appendFileSync(process.env.FAKE_PI_COMMAND_LOG, "closing\n");
+    }
+    setTimeout(finishExit, exitDelayMs);
+    return;
+  }
+  finishExit();
 }
 const hangOnClose = process.env.FAKE_PI_HANG_ON_CLOSE === "1";
 process.on("SIGTERM", () => {
@@ -176,6 +187,17 @@ const ignoreRequestedModel =
   process.env.FAKE_PI_MISMATCH_FIRST_SPAWN === "1" && spawnIndex === 1;
 if (requestedModel !== undefined && !ignoreRequestedModel) {
   const requestedProvider = flag("--provider");
+  if (
+    requestedProvider &&
+    ![...MODELS, ...availableModels].some(
+      (entry) => entry.provider === requestedProvider,
+    )
+  ) {
+    process.stderr.write(
+      `Error: Unknown provider "${requestedProvider}". Use --list-models to see available providers/models.\n`,
+    );
+    process.exit(1);
+  }
   const candidates = MODELS.filter(
     (entry) => !requestedProvider || entry.provider === requestedProvider,
   );
@@ -184,7 +206,9 @@ if (requestedModel !== undefined && !ignoreRequestedModel) {
       (entry) => `${entry.provider}/${entry.id}` === requestedModel,
     ) ??
     candidates.find((entry) => entry.id === requestedModel) ??
-    MODELS[0];
+    (requestedProvider
+      ? { ...MODELS[0], provider: requestedProvider, id: requestedModel }
+      : MODELS[0]);
 }
 let thinkingLevel = flag("--thinking") ?? "medium";
 let isStreaming = false;
@@ -925,6 +949,14 @@ async function handle(command) {
       return;
     }
     case "get_available_models":
+      if (process.env.FAKE_PI_AVAILABLE_MODELS_FAILURE === "reject") {
+        respondError(id, "get_available_models", "model listing failed");
+        return;
+      }
+      if (process.env.FAKE_PI_AVAILABLE_MODELS_FAILURE === "malformed") {
+        respond(id, "get_available_models", { models: "not-an-array" });
+        return;
+      }
       respond(id, "get_available_models", { models: availableModels });
       if (
         process.env.FAKE_PI_EXIT_AFTER_FIRST_AVAILABLE === "1" &&
@@ -1102,6 +1134,15 @@ function readLines(input, onLine) {
       start = index + 1;
       onLine(line);
     }
+  });
+}
+
+if (process.env.FAKE_PI_STARTUP_DIALOG === "1" && sessionFile !== undefined) {
+  send({
+    type: "extension_ui_request",
+    id: "startup-dialog",
+    method: "confirm",
+    title: "Continue?",
   });
 }
 

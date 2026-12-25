@@ -118,6 +118,14 @@ function replacements(threadId: string) {
     .filter((params) => params.threadId === threadId);
 }
 
+async function warmCatalog(): Promise<void> {
+  nextId += 1;
+  const listed = await harness.request(nextId, "model/list", {
+    cwd: harness.workspaceDir,
+  });
+  expect(listed.error).toBeUndefined();
+}
+
 function promptCount(): number {
   if (!existsSync(commandLog)) return 0;
   return readFileSync(commandLog, "utf8")
@@ -373,6 +381,7 @@ it(
     const threadId = "thr_reload_fail";
     await harness.startThread(threadId, { options: MINI_OPTIONS });
     await runTurn(threadId, "first");
+    await warmCatalog();
     const failFile = join(harness.workspaceDir, "fail-next-start");
     writeFileSync(failFile, "");
     vi.stubEnv("FAKE_PI_FAIL_NEXT_START_FILE", failFile);
@@ -546,6 +555,7 @@ it(
     await harness.startThread(threadId, { options: MINI_OPTIONS });
     expect((await turnStart(threadId, "first")).error).toBeUndefined();
     await waitForCompletedTurns(threadId, 1);
+    await warmCatalog();
     const failFile = join(harness.workspaceDir, "fail-next-start");
     writeFileSync(failFile, "");
     vi.stubEnv("FAKE_PI_FAIL_NEXT_START_FILE", failFile);

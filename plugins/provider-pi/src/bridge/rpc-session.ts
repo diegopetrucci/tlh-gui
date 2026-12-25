@@ -204,6 +204,21 @@ const CHANNEL_REQUEST_TIMEOUT_MS = 30_000;
 const AGENT_END_LEAF_TIMEOUT_MS = 5_000;
 const DETACHED_RUN_SETTLEMENT_GRACE_MS = 5_000;
 
+const availableModelsReplySchema = z.object({
+  models: z.array(z.unknown()),
+});
+const availableModelIdentitySchema = z.object({
+  provider: z.string(),
+  id: z.string(),
+});
+
+export class PiDirectModelRejectedError extends Error {
+  constructor(model: { provider: string; id: string }) {
+    super(`Pi rejected the direct model "${model.provider}/${model.id}"`);
+    this.name = "PiDirectModelRejectedError";
+  }
+}
+
 type PiSessionConstructionOutcome = { ok: true } | { ok: false; error: Error };
 
 function waitForPiTransientAuthRetry(): Promise<void> {
@@ -469,7 +484,26 @@ export class PiRpcSession {
     });
   }
 
-  private async spawnAndVerify(): Promise<PiSessionConstructionOutcome> {
+  async startDirect(): Promise<void> {
+    const model = this.options.model;
+    if (!model) {
+      throw new Error("A direct Pi start needs a model");
+    }
+    const outcome = await this.spawnAndVerify(model);
+    if (!outcome.ok) {
+      throw outcome.error;
+    }
+  }
+
+  async discard(): Promise<void> {
+    this.kill();
+    await this.child?.waitForExit();
+  }
+
+  private async spawnAndVerify(directModel?: {
+    provider: string;
+    id: string;
+  }): Promise<PiSessionConstructionOutcome> {
     this.resetDetachedRunTracking();
     const toolsFilePath = join(
       this.options.scratchDir,
@@ -531,7 +565,12 @@ export class PiRpcSession {
       },
       onExit: (info) => {
         for (const file of scratchFiles) rmSync(file, { force: true });
-        if (child === this.child) this.handleExit(info);
+        if (child !== this.child) return;
+        this.handleExit(info, {
+          rejectsDirectModel:
+            directModel !== undefined &&
+            isUnknownProviderExit(child, info, directModel.provider),
+        });
       },
       recordThreadId: this.options.recordThreadId,
       onExtensionUiRequest: onExtensionUiRequest
@@ -542,8 +581,57 @@ export class PiRpcSession {
     });
     this.child = child;
 
-    const state = await this.getState(CHANNEL_REQUEST_TIMEOUT_MS);
+    const stateRequest = this.getState(CHANNEL_REQUEST_TIMEOUT_MS);
+    const modelsRequest = directModel
+      ? child.requestOk(
+          { type: "get_available_models" },
+          CHANNEL_REQUEST_TIMEOUT_MS,
+        )
+      : undefined;
+    void modelsRequest?.catch(() => undefined);
+    let state: PiRpcSessionState;
+    try {
+      state = await stateRequest;
+    } catch (error) {
+      if (
+        directModel &&
+        child.exited &&
+        isUnknownProviderExit(
+          child,
+          await child.waitForExit(),
+          directModel.provider,
+        )
+      ) {
+        throw new PiDirectModelRejectedError(directModel);
+      }
+      throw error;
+    }
     await this.awaitReady(readinessTimeoutMs(), child);
+    if (directModel) {
+      const reply = availableModelsReplySchema.safeParse(await modelsRequest);
+      if (!reply.success) {
+        throw new Error("pi returned a malformed model list");
+      }
+      if (
+        state.model?.provider === "unknown" ||
+        state.model?.provider !== directModel.provider ||
+        state.model.id !== directModel.id
+      ) {
+        throw new PiDirectModelRejectedError(directModel);
+      }
+      const listed = reply.data.models.some((entry) => {
+        const model = availableModelIdentitySchema.safeParse(entry);
+        return (
+          model.success &&
+          model.data.provider === directModel.provider &&
+          model.data.id === directModel.id
+        );
+      });
+      if (!listed) {
+        throw new PiDirectModelRejectedError(directModel);
+      }
+      return { ok: true };
+    }
     if (state.model?.provider === "unknown") {
       return {
         ok: false,
@@ -1388,7 +1476,10 @@ export class PiRpcSession {
     });
   }
 
-  private handleExit(info: PiRpcChildExitInfo): void {
+  private handleExit(
+    info: PiRpcChildExitInfo,
+    { rejectsDirectModel }: { rejectsDirectModel: boolean },
+  ): void {
     const wasClosed = this.closed;
     this.closed = true;
     this.disposeDetachedRunTracking();
@@ -1419,7 +1510,7 @@ export class PiRpcSession {
     this.isProcessing = false;
     this.isCompacting = false;
     this.releasePiManualCompactionWaiters();
-    if (!wasClosed) {
+    if (!wasClosed && !rejectsDirectModel) {
       this.onDone(new PiRpcChildExitedError(info));
     }
   }
@@ -1606,6 +1697,17 @@ export class PiRpcSession {
       pending.reject(new Error(message));
     }
   }
+}
+
+function isUnknownProviderExit(
+  child: PiRpcChild,
+  info: PiRpcChildExitInfo,
+  provider: string,
+): boolean {
+  return (
+    !child.answered &&
+    info.stderrTail.includes(`Unknown provider "${provider}"`)
+  );
 }
 
 function createDeferred(): {

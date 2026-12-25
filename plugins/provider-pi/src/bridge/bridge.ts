@@ -88,8 +88,10 @@ import {
   closeAllPiCatalogs,
   createLiveContextWindowResolver,
   getPiCatalog,
+  peekPiCatalog,
 } from "./catalog.js";
 import {
+  PiDirectModelRejectedError,
   PiRpcSession,
   type DetachedRunUpdate,
   type PiRpcSessionOptions,
@@ -258,6 +260,7 @@ interface ThreadSession {
   session: PiRpcSession;
   sessionSerial: number;
   closing: boolean;
+  unverified: boolean;
   providerThreadId: string;
   cwd: string;
   construction: PiSessionParams;
@@ -934,17 +937,26 @@ async function resolvePiModel(
   return { provider: match.provider, id: modelStr };
 }
 
-async function buildSessionOptions(args: {
+function splitDirectPiModel(
+  params: PiSessionParams,
+): { provider: string; id: string } | undefined {
+  const { model, cwd } = params;
+  if (model === undefined || peekPiCatalog(cwd) !== null) return undefined;
+  const slash = model.indexOf("/");
+  if (slash <= 0 || slash === model.length - 1) return undefined;
+  return { provider: model.slice(0, slash), id: model.slice(slash + 1) };
+}
+
+function buildSessionOptions(args: {
   params: PiSessionParams;
+  model: { provider: string; id: string } | undefined;
   providerThreadId: string;
   threadId: string;
   sessionSerial: number;
-}): Promise<PiRpcSessionOptions> {
+}): PiRpcSessionOptions {
   return {
     cwd: args.params.cwd,
-    ...(args.params.model
-      ? { model: await resolvePiModel(args.params.model, args.params.cwd) }
-      : {}),
+    ...(args.model ? { model: args.model } : {}),
     sessionFilePath: resolvePiSessionFilePath({
       ...piSessionPaths(),
       threadId: args.providerThreadId,
@@ -973,29 +985,22 @@ async function buildSessionOptions(args: {
   };
 }
 
-async function constructPiThreadSession(
-  threadId: string,
-  providerThreadId: string,
-  params: PiSessionParams,
-  hasRunTurn: boolean,
-  isCancelled?: () => boolean,
-): Promise<ThreadSession> {
-  const sessionSerial = nextSessionSerial();
+function openPiThreadSession(args: {
+  params: PiSessionParams;
+  model: { provider: string; id: string } | undefined;
+  providerThreadId: string;
+  threadId: string;
+  sessionSerial: number;
+  hasRunTurn: boolean;
+}): ThreadSession {
+  const { threadId, providerThreadId, sessionSerial, params } = args;
   const sessionOptions = {
-    ...(await buildSessionOptions({
-      params,
-      providerThreadId,
-      threadId,
-      sessionSerial,
-    })),
+    ...buildSessionOptions(args),
     onDetachedRunUpdate: createOnDetachedRunUpdate({
       sessionSerial,
       threadId,
     }),
   } satisfies PiRpcSessionOptions;
-  if (isCancelled?.()) {
-    throw new Error("Thread stopped before the reload finished");
-  }
   const session = new PiRpcSession(
     sessionOptions,
     createForwardToolCall(() => threadId),
@@ -1006,19 +1011,29 @@ async function constructPiThreadSession(
     session,
     sessionSerial,
     closing: false,
+    unverified: false,
     providerThreadId,
     cwd: params.cwd,
     construction: params,
     constructionModel: sessionOptions.model,
     status: INITIAL_PI_STATUS,
     statusPublished: false,
-    hasRunTurn,
+    hasRunTurn: args.hasRunTurn,
     publishedProviderCommands: null,
     commandListGeneration: 0,
   };
   sessions.set(threadId, threadSession);
+  return threadSession;
+}
+
+async function startPiThreadSession(
+  threadId: string,
+  threadSession: ThreadSession,
+  start: () => Promise<void>,
+): Promise<ThreadSession> {
+  const { session } = threadSession;
   try {
-    await session.start();
+    await start();
     const liveModel = session.getLiveModel();
     if (
       liveModel &&
@@ -1035,12 +1050,84 @@ async function constructPiThreadSession(
     }
     return threadSession;
   } catch (error) {
+    if (error instanceof PiDirectModelRejectedError) throw error;
     if (sessions.get(threadId) === threadSession) {
       sessions.delete(threadId);
     }
     session.kill();
     throw error;
   }
+}
+
+function assertRejectedSessionStillCurrent(
+  threadId: string,
+  rejected: ThreadSession,
+): void {
+  if (sessions.get(threadId) !== rejected || closingSessions.has(threadId)) {
+    throw new Error("Thread stopped before the session started");
+  }
+}
+
+async function constructPiThreadSession(
+  threadId: string,
+  providerThreadId: string,
+  params: PiSessionParams,
+  hasRunTurn: boolean,
+  modelStart: "direct" | "lookup",
+  isCancelled?: () => boolean,
+): Promise<ThreadSession> {
+  const open = (model: { provider: string; id: string } | undefined) =>
+    openPiThreadSession({
+      params,
+      model,
+      providerThreadId,
+      threadId,
+      sessionSerial: nextSessionSerial(),
+      hasRunTurn,
+    });
+  const directModel =
+    modelStart === "direct" ? splitDirectPiModel(params) : undefined;
+  let rejected: ThreadSession | undefined;
+  if (directModel) {
+    const attempt = open(directModel);
+    attempt.unverified = true;
+    try {
+      return await startPiThreadSession(threadId, attempt, async () => {
+        await attempt.session.startDirect();
+        attempt.unverified = false;
+      });
+    } catch (error) {
+      if (!(error instanceof PiDirectModelRejectedError)) throw error;
+      attempt.closing = true;
+      resolvePendingToolCalls(
+        attempt,
+        "Pi thread session replaced while tool call was pending",
+      );
+      extensionUi.cancelPendingForScope(attempt);
+      await attempt.session.discard();
+      assertRejectedSessionStillCurrent(threadId, attempt);
+      rejected = attempt;
+    }
+  }
+  let model: { provider: string; id: string } | undefined;
+  try {
+    model = params.model
+      ? await resolvePiModel(params.model, params.cwd)
+      : undefined;
+  } catch (error) {
+    if (rejected && sessions.get(threadId) === rejected) {
+      sessions.delete(threadId);
+    }
+    throw error;
+  }
+  if (rejected) assertRejectedSessionStillCurrent(threadId, rejected);
+  if (isCancelled?.()) {
+    throw new Error("Thread stopped before the reload finished");
+  }
+  const threadSession = open(model);
+  return startPiThreadSession(threadId, threadSession, () =>
+    threadSession.session.start(),
+  );
 }
 
 function retireReplacedPiChild(
@@ -1071,6 +1158,7 @@ async function rebuildThreadSession(
       providerThreadId,
       params,
       previous.hasRunTurn,
+      "lookup",
       isCancelled,
     );
   } catch (error) {
@@ -1145,6 +1233,7 @@ async function handleThreadConstruction(
       nextProviderThreadId,
       params,
       hasRunTurn,
+      "direct",
     );
   } catch (error) {
     if (relocate) rmSync(targetFile, { force: true });
@@ -1435,7 +1524,7 @@ async function handleTurnStart(
   params: TurnStartParams,
 ): Promise<void> {
   const liveSession = sessions.get(params.threadId);
-  if (!liveSession || liveSession.closing) {
+  if (!liveSession || liveSession.closing || liveSession.unverified) {
     sendError(id, -32000, "No active pi session");
     return;
   }
@@ -1561,7 +1650,7 @@ async function handleTurnSteer(
   params: TurnSteerParams,
 ): Promise<void> {
   const threadSession = sessions.get(params.threadId);
-  if (!threadSession || threadSession.closing) {
+  if (!threadSession || threadSession.closing || threadSession.unverified) {
     sendError(id, -32000, "No active pi session");
     return;
   }

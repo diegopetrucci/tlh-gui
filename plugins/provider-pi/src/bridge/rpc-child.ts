@@ -276,6 +276,10 @@ export class PiRpcChild {
     this.child.on("close", (code, signal) => settleExit(code, signal));
   }
 
+  get answered(): boolean {
+    return this.responseReceived;
+  }
+
   get exited(): boolean {
     return this.exitInfo !== null;
   }

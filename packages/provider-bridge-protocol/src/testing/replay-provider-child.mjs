@@ -365,7 +365,7 @@ function connectChannel(channel) {
 // Player
 // ---------------------------------------------------------------------------
 
-function servePiCatalog(entries) {
+function collectPiCatalog(entries) {
   const models = new Map();
   let state = {};
   for (const entry of entries) {
@@ -389,6 +389,11 @@ function servePiCatalog(entries) {
       }
     }
   }
+  return { models, state };
+}
+
+function servePiCatalog(entries) {
+  const { models, state } = collectPiCatalog(entries);
   const channel = connectChannel(DIALECTS["pi-rpc"].channel);
   readNewlineDelimitedLines(channel, (line) => {
     const message = parseLine(line);
@@ -796,6 +801,27 @@ function main() {
         command: "get_commands",
         success: false,
         error: "get_commands is not in this recording",
+      });
+      return;
+    }
+    if (
+      args.dialect === "pi-rpc" &&
+      live.classified.kind === "request" &&
+      live.classified.key === "get_available_models" &&
+      !script
+        .slice(position)
+        .some(
+          (step) =>
+            step.dir === "bridge→provider" &&
+            step.classified.key === "get_available_models",
+        )
+    ) {
+      emit({
+        id: live.classified.id,
+        type: "response",
+        command: "get_available_models",
+        success: true,
+        data: { models: [...collectPiCatalog(entries).models.values()] },
       });
       return;
     }
