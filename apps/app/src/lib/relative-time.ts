@@ -1,3 +1,5 @@
+import { formatMonthDay } from "./local-date-time";
+
 interface FormatRelativeTimeArgs {
   timestamp: number;
   now: number;
@@ -32,10 +34,7 @@ export function formatRelativeTime({
   if (diffMs < 5 * WEEK_MS) {
     return `${Math.floor(diffMs / WEEK_MS)}w ago`;
   }
-  return new Date(timestamp).toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-  });
+  return formatMonthDay(new Date(timestamp));
 }
 
 interface FormatScheduledTimeArgs {
