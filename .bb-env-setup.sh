@@ -60,7 +60,27 @@ if [ -n "${current_hash}" ] && [ -f "${INSTALL_STAMP}" ] && [ -d node_modules/.p
   fi
 fi
 
+NODE_MODULES_CACHE="scripts/tlh/node-modules-cache.mjs"
+publish_key=""
+
+if [ -n "${current_hash}" ] && [ -f "${NODE_MODULES_CACHE}" ] && command -v node >/dev/null 2>&1; then
+  if publish_key="$(node "${NODE_MODULES_CACHE}" restore)"; then
+    if run_step "pnpm run prepare" pnpm run prepare && node "${NODE_MODULES_CACHE}" finish; then
+      printf '%s\n' "${current_hash}" > "${INSTALL_STAMP}"
+      log "Used the node_modules cache instead of pnpm install"
+      exit 0
+    fi
+  fi
+  node "${NODE_MODULES_CACHE}" clean || log "Warning: could not remove the incomplete node_modules cache restore"
+fi
+
 if run_step "pnpm install" pnpm install && [ -n "${current_hash}" ]; then
+  if [ -e node_modules/.tlh-restore-incomplete ]; then
+    exit 0
+  fi
+  if [ -n "${publish_key}" ]; then
+    node "${NODE_MODULES_CACHE}" publish "${publish_key}"
+  fi
   printf '%s\n' "${current_hash}" > "${INSTALL_STAMP}"
 fi
 exit 0
