@@ -207,6 +207,13 @@ sqlite3 ~/.bb/plugins/automations/data.db "UPDATE automations SET execution = js
 This also rewrites automations you created as `tlh` after upgrading. A fresh
 install gets no relabel and no backup.
 
+## Extension file
+
+The bridge writes the bb extension pi loads to
+`bb-pi-extension-<hash of its source>.mjs` in the plugin's persistent bridge
+data directory and reuses it across starts, so pi compiles it once per version.
+Files from other versions are kept, because an older GUI may still use them.
+
 ## Bridge channel
 
 Besides pi's RPC stdin and stdout, the injected extension talks to the bridge
