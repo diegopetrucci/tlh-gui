@@ -961,6 +961,16 @@ while no build runs to clear it. `BABEL_SHOW_CONFIG_FOR` and
 `pnpm exec turbo run build --filter=@bb/app --force` to rebuild without Turbo's
 whole-task cache.
 
+On macOS, `.bb-env-setup.sh` clones `node_modules` for a new worktree from
+`<git-common-dir>/bb-cache/node-modules` and runs `pnpm run prepare` instead of
+`pnpm install` when the install inputs match. Turn it off with
+`git config tlh.nodeModulesCache false`; delete that directory while no setup
+runs to clear it. Known limits: it is macOS only; a file altered inside a cached
+package is not detected; and the cache key does not include the user-level
+`~/.npmrc`, pnpm's global config file, the version of the `pnpm` actually on
+`PATH`, or environment variables read by dependency install scripts (such as
+`ELECTRON_SKIP_BINARY_DOWNLOAD`).
+
 ## Reviewing UI Code Splits
 
 See [UI code splitting](ui-code-splitting.md) for the app's `defineSplit`

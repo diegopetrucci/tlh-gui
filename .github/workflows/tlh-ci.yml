@@ -41,6 +41,9 @@ jobs:
       - name: Check the dictation helper job's relevance gating
         run: node --test scripts/tlh/dictation-helper-relevance.test.mjs
 
+      - name: Check the node_modules cache script
+        run: node --test scripts/tlh/node-modules-cache.test.mjs
+
       - name: Setup workspace tools
         uses: ./.github/actions/setup-workspace-tools
         with:
