@@ -43,7 +43,7 @@ async function main() {
       ...(split ? split.esbuild : { outfile: target.outfile }),
       platform: "node",
       sourcemap: false,
-      target: "node22",
+      target: "node24",
     });
     if (split) {
       await finalizeSplitOutput(target.outfile);

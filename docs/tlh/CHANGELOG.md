@@ -2,6 +2,11 @@
 
 ## Unreleased (tlh-gui)
 
+### Node.js security updates
+
+- Node 22 support has ended. For source builds and machine services, upgrade to Node 24.24.0+ on 24.x or 26.15.1+ on 26.x. Check the Node path in existing service registrations and restart the services after upgrading.
+- The desktop app now bundles Node 24.24.0 through Electron 44.13.3. Install the updated app to receive the December security fixes.
+
 ### Temp files
 
 - TLH and Pi threads no longer leave a new compiled copy of the bb extension behind each time the provider bridge starts.
