@@ -9,7 +9,7 @@ const result = await build({
   bundle: true,
   platform: "node",
   format: "cjs",
-  target: "node22",
+  target: "node24",
   write: false,
 });
 const directory = new URL("../src/generated/", import.meta.url);

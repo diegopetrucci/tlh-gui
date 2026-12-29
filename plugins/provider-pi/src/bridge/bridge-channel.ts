@@ -76,8 +76,15 @@ export class PiBridgeChannel {
     for (const socket of this.candidates) socket.destroy();
     this.candidates.clear();
     this.socket?.destroy();
-    if (this.directory !== null) {
+    this.removeDirectory();
+  }
+
+  private removeDirectory(): void {
+    if (this.directory === null) return;
+    try {
       rmSync(this.directory, { recursive: true, force: true });
+    } catch {
+      return;
     }
   }
 
@@ -132,5 +139,6 @@ export class PiBridgeChannel {
     if (this.ended) {
       socket.end();
     }
+    this.removeDirectory();
   }
 }

@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import {
   access,
   chmod,
@@ -13,6 +13,8 @@ import {
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
+import { promisify } from "node:util";
+import semver from "semver";
 import { z } from "zod";
 import { describe, expect, it } from "vitest";
 import {
@@ -277,6 +279,18 @@ const readResolvedConfig: ReadResolvedConfig = async (overrides) => {
 };
 
 describe("electron-builder signing config", () => {
+  it("runs packaged services on a Node version supported by bb-app", async () => {
+    const { engines } = z
+      .object({ engines: z.object({ node: z.string() }) })
+      .parse(require("../../packages/bb-app/package.json"));
+    const { stdout } = await promisify(execFile)(
+      z.string().parse(require("electron")),
+      ["-p", "process.versions.node"],
+      { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } },
+    );
+    expect(semver.satisfies(stdout.trim(), engines.node), stdout).toBe(true);
+  });
+
   it("keeps package metadata compatible with electron universal's CJS entry asar", async () => {
     const packageJsonText = await readFile(
       resolve(desktopPackageRoot, "package.json"),
@@ -477,7 +491,7 @@ describe("electron-builder signing config", () => {
       );
       await mkdir(resolve(nodeModules, "@parcel/watcher"), { recursive: true });
       const result = await runNativePrepScript(appOutDir, [
-        "--electron-version=44.12.1",
+        "--electron-version=44.13.3",
       ]);
       expect(result.stderr).toBe("");
       expect(result.exitCode).toBe(0);
@@ -488,7 +502,7 @@ describe("electron-builder signing config", () => {
       );
       await writeFile(binaryPath, "invalid native binary");
       const invalidResult = await runNativePrepScript(appOutDir, [
-        "--electron-version=44.12.1",
+        "--electron-version=44.13.3",
       ]);
       expect(invalidResult.exitCode).not.toBe(0);
       expect(invalidResult.stderr).toContain(binaryPath);

@@ -21,7 +21,7 @@ description: Connect Modal and create reusable cloud machines with the bundled s
    Standalone machines remain until explicitly removed. Sandboxes created with
    a thread retire after their last live thread is archived.
    Use a stable creation key for retries. Composed thread creation accepts
-   optional configured names as `{"preset":"Large","image":"Node 22"}`.
+   optional configured names as `{"preset":"Large","image":"Node 24"}`.
 
 Settings edits the Default image's Dockerfile, adds named Dockerfile or Modal
 image-ID entries, and adds named CPU/memory presets. Without a preset, new

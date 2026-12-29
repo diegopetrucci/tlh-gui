@@ -49,7 +49,7 @@ async function bundleHostWatcherLikeTheDaemon(): Promise<string> {
     outfile,
     platform: "node",
     sourcemap: false,
-    target: "node22",
+    target: "node24",
   });
   return readFile(outfile, "utf8");
 }

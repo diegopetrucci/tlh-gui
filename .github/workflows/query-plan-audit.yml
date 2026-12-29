@@ -13,11 +13,11 @@ concurrency:
   group: query-plan-audit-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 env:
-  PRIMARY_NODE_VERSION: "22.x"
+  PRIMARY_NODE_VERSION: "24.24.0"
   PNPM_VERSION: "9.15.0"
 jobs:
   audit:
-    name: Query plan audit (ubuntu-latest, Node 22.x)
+    name: Query plan audit (ubuntu-latest, Node 24.x)
     if: ${{ github.event_name != 'schedule' || github.repository == 'get-bb/bb' }}
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 30
@@ -68,7 +68,7 @@ jobs:
         run: node scripts/prune-turbo-cache.mjs --dir .turbo/cache --max-size-mb 1024
 
   costs:
-    name: Query costs on long threads and long turns (ubuntu-latest, Node 22.x)
+    name: Query costs on long threads and long turns (ubuntu-latest, Node 24.x)
     if: ${{ github.event_name != 'schedule' || github.repository == 'get-bb/bb' }}
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 15

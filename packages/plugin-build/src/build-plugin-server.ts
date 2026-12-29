@@ -109,7 +109,7 @@ async function transformSourceModuleLocation(
   const sourceUrl = pathToFileURL(path).href;
   const transformed = await esbuild.transform(await readFile(path, "utf8"), {
     loader: loaderForSourcePath(path),
-    target: "node22",
+    target: "node24",
     sourcefile: path,
     define: {
       "import.meta.url": JSON.stringify(sourceUrl),
@@ -176,7 +176,7 @@ export async function buildPluginServer(
       bundle: true,
       format,
       platform: "node",
-      target: "node22",
+      target: "node24",
       sourcemap: true,
       sourcesContent: false,
       ...(format === "esm" ? { banner: { js: NODE_ESM_REQUIRE_BANNER } } : {}),

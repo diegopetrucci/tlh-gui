@@ -2144,7 +2144,7 @@ describe("bb-app launcher", () => {
   it("limits npm package metadata to documented runtimes", () => {
     const metadata = readPackageMetadata();
 
-    expect(metadata.engines.node).toBe("^22.23.4 || ^24.22.1 || ^26.15.1");
+    expect(metadata.engines.node).toBe("^24.24.0 || ^26.15.1");
     expect(metadata.files).toContain(
       "host-daemon/dist/bb-plugin-host-worker.mjs",
     );
@@ -2330,8 +2330,19 @@ describe("managed process networking", () => {
     "%s uses the environment proxy and keeps loopback direct",
     async (kind) => {
       if (!process.allowedNodeEnvironmentFlags.has("--use-env-proxy")) return;
-      const proxy = createServer();
-      proxy.on("connect", (_request, socket) => {
+      const proxy = createServer((request, response) => {
+        response.end(
+          request.method === "GET" &&
+            request.url === "http://bb-proxy-test.invalid/"
+            ? "proxied"
+            : "unexpected proxy request",
+        );
+      });
+      proxy.on("connect", (request, socket) => {
+        if (request.url !== "bb-proxy-test.invalid:80") {
+          socket.destroy();
+          return;
+        }
         socket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
         socket.once("data", () => {
           socket.end(
