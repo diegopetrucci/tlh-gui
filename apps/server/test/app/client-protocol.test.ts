@@ -255,6 +255,54 @@ describe("client websocket protocol", () => {
     ).toEqual([]);
   });
 
+  it("batches visible watches independently of timeline updates and shared targets", () => {
+    const hub = new NotificationHub();
+    const socket = createMockHubSocket();
+    const shared = { kind: "thread-detail", threadId: "thread-1" } as const;
+    const tagged = {
+      kind: "thread-timeline",
+      threadId: "thread-1",
+      segmentLimit: null,
+      deferContent: true,
+    } as const;
+    const pending = { ...tagged, threadId: "thread-2" };
+    const targets = [shared, tagged, pending, shared];
+    const subscribe = JSON.stringify({
+      type: "subscribe",
+      targets,
+      timelineTags: { "thread-timeline:thread-1:default:deferred": "tag-1" },
+    });
+    hub.subscribe(createMockHubSocket(), shared);
+    const events: unknown[] = [];
+    hub.onWatchedTargets(["thread-detail", "thread-timeline"], (change) => {
+      events.push(change);
+    });
+    hub.onThreadTimelineTag((target, tag) => events.push({ target, tag }));
+
+    hub.setClientVisible(socket, false);
+    onClientSocketMessage(hub, socket, subscribe);
+    expect(events).toEqual([{ started: [shared], stopped: [] }]);
+    hub.setClientVisible(socket, true);
+    onClientSocketMessage(hub, socket, subscribe);
+    expect(hub.listThreadTimelineSubscribers(pending)).toEqual([
+      { baseline: { kind: "pending" }, socket },
+    ]);
+    onClientSocketMessage(
+      hub,
+      socket,
+      JSON.stringify({ type: "unsubscribe", targets }),
+    );
+    expect(events).toEqual([
+      { started: [shared], stopped: [] },
+      { started: [tagged, pending], stopped: [] },
+      { target: tagged, tag: "tag-1" },
+      { started: [], stopped: [tagged, pending] },
+    ]);
+    expect(hub.listThreadTimelineSubscribers(tagged)).toEqual([]);
+    expect(hub.listThreadTimelineTags(tagged.threadId).size).toBe(0);
+    expect(hub.listWatchedTargets("thread-detail")).toEqual([shared]);
+  });
+
   it("answers a ping with a pong on the same socket only", () => {
     const hub = new NotificationHub();
     const socket = createMockHubSocket();

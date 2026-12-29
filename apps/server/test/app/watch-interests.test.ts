@@ -16,6 +16,7 @@ import {
   type HostDaemonServerWsMessage,
 } from "@bb/host-daemon-contract";
 import { describe, expect, it } from "vitest";
+import { onClientSocketMessage } from "../../src/ws/client-protocol.js";
 import { NotificationHub } from "../../src/ws/hub.js";
 import { WatchInterestCoordinator } from "../../src/ws/watch-interests.js";
 import { createMockHubSocket } from "../helpers/mock-hub-socket.js";
@@ -63,6 +64,66 @@ function lastDaemonMessage(socket: {
 }
 
 describe("WatchInterestCoordinator", () => {
+  it("sends one complete watch set per host for each subscription frame", () => {
+    const queries: string[] = [];
+    const { db, environment, hub, project } = setup(queries);
+    const otherEnvironment = createEnvironment(db, noopNotifier, {
+      providerOwnsPath: false,
+      projectId: project.id,
+      hostId: upsertHost(db, noopNotifier, { name: "other-host" }).id,
+      path: "/tmp/other-workspace",
+      status: "ready",
+    });
+    const hosts = [environment, otherEnvironment].map(({ hostId, id }) => {
+      const daemon = createMockHubSocket();
+      hub.registerDaemon(hostId, hostId, daemon);
+      const thread = createThread(db, noopNotifier, {
+        projectId: project.id,
+        environmentId: id,
+        providerId: "test-provider",
+      });
+      return { daemon, environmentId: id, threadId: thread.id };
+    });
+    const socket = createMockHubSocket();
+    const targets = hosts.flatMap(({ environmentId, threadId }) => [
+      { kind: "environment-detail", environmentId },
+      { kind: "thread-detail", threadId },
+    ]);
+
+    queries.length = 0;
+    onClientSocketMessage(
+      hub,
+      socket,
+      JSON.stringify({ type: "subscribe", targets }),
+    );
+    expect(queries.filter((sql) => sql.startsWith("select "))).toHaveLength(2);
+    for (const { daemon, environmentId, threadId } of hosts) {
+      expect(daemon.messages).toHaveLength(1);
+      expect(lastDaemonMessage(daemon)).toMatchObject({
+        type: "watch-set.replace",
+        generation: 1,
+        workspaceTargets: [{ environmentId }],
+        threadStorageTargets: [{ threadId }],
+      });
+    }
+
+    onClientSocketMessage(
+      hub,
+      socket,
+      JSON.stringify({ type: "unsubscribe", targets }),
+    );
+    for (const { daemon } of hosts) {
+      expect(daemon.messages).toHaveLength(2);
+      expect(lastDaemonMessage(daemon)).toMatchObject({
+        type: "watch-set.replace",
+        generation: 2,
+        workspaceTargets: [],
+        threadStorageTargets: [],
+      });
+    }
+    db.$client.close();
+  });
+
   it("ref-counts duplicate workspace interests across sockets", () => {
     const { environment, host, hub } = setup();
     const daemonSocket = createMockHubSocket();

@@ -216,7 +216,7 @@ describe("assemblePullRequest", () => {
           mergeable: "MERGEABLE",
           checks: [
             {
-              name: "Checks (ubuntu-latest, Node 22.x)",
+              name: "Checks (ubuntu-latest, Node 24.x)",
               status: "in_progress",
               conclusion: null,
               url: "https://github.com/acme/bb/actions/runs/1",

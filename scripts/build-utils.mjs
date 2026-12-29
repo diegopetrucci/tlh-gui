@@ -175,7 +175,7 @@ export async function buildNodeEsmEntry({
   packageRoot,
   sourcemap = true,
   splitting = false,
-  target = "node22",
+  target = "node24",
 }) {
   const split = splitting ? splitOutputOptions(outfile) : null;
   if (cleanDist) {

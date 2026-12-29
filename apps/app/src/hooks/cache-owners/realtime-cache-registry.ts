@@ -1,4 +1,10 @@
-import type { QueryClient, QueryKey } from "@tanstack/react-query";
+import {
+  hashKey,
+  matchQuery,
+  type QueryClient,
+  type QueryFilters,
+  type QueryKey,
+} from "@tanstack/react-query";
 import type {
   EnvironmentChangeKind,
   HostChangeKind,
@@ -95,8 +101,14 @@ interface TimelineInvalidationQueryKeysArgs {
   queryKeys: readonly QueryKey[];
 }
 
-interface ScheduleTrailingActiveRefetchArgs {
+interface RealtimeInvalidationArgs {
   exact: boolean;
+  queryClient: QueryClient;
+  queryKey: QueryKey;
+}
+
+interface ScheduleTrailingActiveRefetchArgs {
+  filters: QueryFilters;
   queryClient: QueryClient;
   queryKey: QueryKey;
 }
@@ -121,11 +133,8 @@ const throttledActiveRefetchEntries = new WeakMap<
   Map<string, ThrottledActiveRefetchEntry>
 >();
 
-interface ThrottledActiveRefetchArgs {
-  exact: boolean;
+interface ThrottledActiveRefetchArgs extends RealtimeInvalidationArgs {
   minIntervalMs: number;
-  queryClient: QueryClient;
-  queryKey: QueryKey;
 }
 
 const THREAD_LIST_REFETCH_MIN_INTERVAL_MS = 1_000;
@@ -146,14 +155,27 @@ function timelineInvalidationKey(queryKey: QueryKey): string {
   return JSON.stringify(queryKey);
 }
 
-function hasActiveFetchingQueries(
-  queryClient: QueryClient,
+function realtimeQueryFilters(
   queryKey: QueryKey,
   exact: boolean,
+): QueryFilters {
+  if (!exact) return { queryKey };
+  const queryHash = hashKey(queryKey);
+  return {
+    predicate: (query) =>
+      query.options.queryKeyHashFn
+        ? matchQuery({ exact: true, queryKey }, query)
+        : query.queryHash === queryHash,
+  };
+}
+
+function hasActiveFetchingQueries(
+  queryClient: QueryClient,
+  filters: QueryFilters,
 ): boolean {
   return queryClient
     .getQueryCache()
-    .findAll({ exact, queryKey, type: "active" })
+    .findAll({ ...filters, type: "active" })
     .some((query) => query.state.fetchStatus !== "idle");
 }
 
@@ -167,19 +189,16 @@ function hasActiveQueries(
 }
 
 function refetchActiveQueriesWithoutCanceling({
-  exact,
+  filters,
   queryClient,
   queryKey,
 }: ScheduleTrailingActiveRefetchArgs): void {
-  const hadActiveFetch = hasActiveFetchingQueries(queryClient, queryKey, exact);
+  const hadActiveFetch = hasActiveFetchingQueries(queryClient, filters);
   void queryClient
-    .refetchQueries(
-      { exact, queryKey, type: "active" },
-      { cancelRefetch: false },
-    )
+    .refetchQueries({ ...filters, type: "active" }, { cancelRefetch: false })
     .catch(() => {});
   if (hadActiveFetch) {
-    scheduleTrailingActiveRefetch({ exact, queryClient, queryKey });
+    scheduleTrailingActiveRefetch({ filters, queryClient, queryKey });
   }
 }
 
@@ -189,7 +208,8 @@ function invalidateQueryKeyWithThrottledActiveRefetch({
   queryClient,
   queryKey,
 }: ThrottledActiveRefetchArgs): void {
-  void queryClient.invalidateQueries({ exact, queryKey, refetchType: "none" });
+  const filters = realtimeQueryFilters(queryKey, exact);
+  void queryClient.invalidateQueries({ ...filters, refetchType: "none" });
 
   const scheduleKey = timelineInvalidationKey(queryKey);
   let entries = throttledActiveRefetchEntries.get(queryClient);
@@ -203,7 +223,7 @@ function invalidateQueryKeyWithThrottledActiveRefetch({
   }
   const run = () => {
     entries.set(scheduleKey, { lastRunAt: Date.now(), timer: null });
-    refetchActiveQueriesWithoutCanceling({ exact, queryClient, queryKey });
+    refetchActiveQueriesWithoutCanceling({ filters, queryClient, queryKey });
   };
   const lastRunAt = entry?.lastRunAt ?? Number.NEGATIVE_INFINITY;
   const delayMs = Math.max(0, lastRunAt + minIntervalMs - Date.now());
@@ -215,7 +235,7 @@ function invalidateQueryKeyWithThrottledActiveRefetch({
 }
 
 function scheduleTrailingActiveRefetch({
-  exact,
+  filters,
   queryClient,
   queryKey,
 }: ScheduleTrailingActiveRefetchArgs): void {
@@ -232,7 +252,7 @@ function scheduleTrailingActiveRefetch({
   const waitingSince = Date.now();
 
   const unsubscribe = queryClient.getQueryCache().subscribe(() => {
-    if (hasActiveFetchingQueries(queryClient, queryKey, exact)) {
+    if (hasActiveFetchingQueries(queryClient, filters)) {
       return;
     }
 
@@ -243,7 +263,7 @@ function scheduleTrailingActiveRefetch({
       unsubscribers.delete(scheduleKey);
       void queryClient
         .refetchQueries(
-          { exact, queryKey, type: "active" },
+          { ...filters, type: "active" },
           { cancelRefetch: false },
         )
         .catch(() => {});
@@ -275,14 +295,12 @@ function invalidateQueryKeyWithoutCancelingActiveFetch({
   exact,
   queryClient,
   queryKey,
-}: ScheduleTrailingActiveRefetchArgs): void {
-  const hadActiveFetch = hasActiveFetchingQueries(queryClient, queryKey, exact);
-  void queryClient.invalidateQueries(
-    { exact, queryKey },
-    { cancelRefetch: false },
-  );
+}: RealtimeInvalidationArgs): void {
+  const filters = realtimeQueryFilters(queryKey, exact);
+  const hadActiveFetch = hasActiveFetchingQueries(queryClient, filters);
+  void queryClient.invalidateQueries(filters, { cancelRefetch: false });
   if (hadActiveFetch) {
-    scheduleTrailingActiveRefetch({ exact, queryClient, queryKey });
+    scheduleTrailingActiveRefetch({ filters, queryClient, queryKey });
   }
 }
 
@@ -312,7 +330,7 @@ function invalidateTerminalTimelineQueryKeys({
 
 export function invalidateSidebarNavigation(queryClient: QueryClient): void {
   void queryClient.invalidateQueries(
-    { exact: true, queryKey: sidebarNavigationQueryKey() },
+    realtimeQueryFilters(sidebarNavigationQueryKey(), true),
     { cancelRefetch: false },
   );
 }
@@ -752,8 +770,7 @@ function invalidateThreadListQueries(
   for (const queryKey of listQueryKeys) {
     if (!includeArchived && isArchivedThreadListQueryKey(queryKey)) {
       void queryClient.invalidateQueries({
-        exact: true,
-        queryKey,
+        ...realtimeQueryFilters(queryKey, true),
         refetchType: "none",
       });
       continue;

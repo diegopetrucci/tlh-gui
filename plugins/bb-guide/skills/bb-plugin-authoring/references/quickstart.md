@@ -44,7 +44,7 @@ the current engine values and the entries for its generated surfaces.
 
 - `bb.server` (required) — backend entry; see backend-foundation.md.
 - `bb.app` (optional) — frontend entry; see frontend-registration.md.
-- `bb.host` (optional, singular) — full-trust Node 22 ESM entry that the
+- `bb.host` (optional, singular) — full-trust Node 24 ESM entry that the
   daemon runs on hosts. The server entry calls it through typed host RPC, and
   provider bridges ship in it; see "bb.hosts" in backend-foundation.md.
 - `bb.skills` (optional) — relocates the auto-imported skills directories

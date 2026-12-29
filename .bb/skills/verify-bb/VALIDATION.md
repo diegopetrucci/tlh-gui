@@ -36,7 +36,7 @@ not a behavioral benchmark of skill triggering.
 
 ## Corrections from execution and review
 
-- Use the supported Node 22 runtime. The exploratory Node 24.18.0 launch
+- Use the runtime in `.nvmrc`. The exploratory Node 24.18.0 launch
   crashed in native-module setup; Node 22 startup succeeded without product
   changes. This records the observed setup result, not a diagnosed Node bug.
 - Check all three ports before starting the app. Confirm the
