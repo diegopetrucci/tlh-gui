@@ -926,13 +926,13 @@ async function runInstall(options) {
 
   const [major, minor, patch] = process.versions.node.split(".").map(Number);
   const supported =
-    (major > 26 && /^\d+\.\d+\.\d+$/u.test(process.versions.node)) ||
-    (major === 22 && (minor > 23 || (minor === 23 && patch >= 4))) ||
-    (major === 24 && (minor > 22 || (minor === 22 && patch >= 1))) ||
-    (major === 26 && (minor > 15 || (minor === 15 && patch >= 1)));
+    /^\d+\.\d+\.\d+$/u.test(process.versions.node) &&
+    (major > 26 ||
+      (major === 24 && minor >= 24) ||
+      (major === 26 && (minor > 15 || (minor === 15 && patch >= 1))));
   if (!supported) {
     throw new InstallError(
-      `Node.js ${process.versions.node} is too old; bb-app requires Node.js 22.23.4+, 24.22.1+, or 26.15.1+.`,
+      `Node.js ${process.versions.node} is too old; bb-app requires Node.js 24.24.0+ or 26.15.1+.`,
     );
   }
 

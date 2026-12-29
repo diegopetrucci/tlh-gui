@@ -212,7 +212,7 @@ An environment provider that composes its own machine, such as
 `bb thread spawn --project <id> --environment-provider modal-sandbox --prompt "..."`
 creates the machine, prepares the project checkout, and runs environment setup.
 Machine selectors are refused, and `--machine-inputs <json>` configures the
-machine (for example `{"preset":"Large","image":"Node 22"}`). Progress and
+machine (for example `{"preset":"Large","image":"Node 24"}`). Progress and
 failures appear in the thread's provisioning details; if cloning fails, the
 machine remains available for retry or explicit removal.
 
@@ -311,7 +311,7 @@ After a move, bb on the old computer refuses to start the old server and runs as
 a regular machine. `bb server delete-old-copy` deletes the server files left
 behind and keeps that lock. The desktop app installs the persistent machine
 service itself; after a move from `bb-app`, or to retry, run
-`bb server install-machine-service` (macOS and Linux; needs Node.js 22.23.4+, 24.22.1+, or 26.15.1+
+`bb server install-machine-service` (macOS and Linux; needs Node.js 24.24.0+ or 26.15.1+
 on the PATH). `bb server unlock` is a last resort: everything since the
 move is lost on that copy, it refuses while the new server still answers unless
 `--force` is passed, and it refuses while the machine service is installed.
@@ -365,7 +365,7 @@ default access provider. `--no-wait` returns the creating host ID.
 
 On Windows, the command installs under
 `%USERPROFILE%\.bb-machines\<server-host>`, starts the daemon at sign-in, and
-needs Node.js 22.23.4+, 24.22.1+, or 26.15.1+ on PATH. Manage it with
+needs Node.js 24.24.0+ or 26.15.1+ on PATH. Manage it with
 `node <machine-dir>\install-machine-windows.mjs --stop|--start|--uninstall --host-id <id>`.
 
 Use `bb machine show <host-id>` to recover progress and

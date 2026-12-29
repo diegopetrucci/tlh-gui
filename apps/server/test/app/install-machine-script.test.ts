@@ -445,22 +445,25 @@ exec '${process.execPath}' "$@"
     ]);
   });
 
-  it.each(["26.12.0", "26.15.0-rc.1", "27.0.0-alpha.0.3.0"])(
-    "keeps rejecting unsupported Node %s for cleanup",
-    (version) => {
-      const fixture = createFixture();
-      const preload = join(fixture.homeDir, "version.cjs");
-      writeFileSync(
-        preload,
-        `Object.defineProperty(process.versions, "node", { value: "${version}" });`,
-      );
-      const result = runScript(["--stop", "--host-id", "host-test"], fixture, {
-        NODE_OPTIONS: `--require="${preload}"`,
-      });
-      expect(result.status).toBe(1);
-      expect(result.stderr).toContain("26.15.1+");
-    },
-  );
+  it.each([
+    "22.23.4",
+    "24.23.0",
+    "26.12.0",
+    "26.15.0-rc.1",
+    "27.0.0-alpha.0.3.0",
+  ])("keeps rejecting unsupported Node %s for cleanup", (version) => {
+    const fixture = createFixture();
+    const preload = join(fixture.homeDir, "version.cjs");
+    writeFileSync(
+      preload,
+      `Object.defineProperty(process.versions, "node", { value: "${version}" });`,
+    );
+    const result = runScript(["--stop", "--host-id", "host-test"], fixture, {
+      NODE_OPTIONS: `--require="${preload}"`,
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("26.15.1+");
+  });
 
   it.each(["26.12.1", "26.15.0"])(
     "allows only owned cleanup on previously supported Node %s",

@@ -869,7 +869,10 @@ function findHighlightRanges(args: {
   tokens: readonly string[];
 }): ThreadSearchHighlightRange[] {
   const ranges: ThreadSearchHighlightRange[] = [];
-  const normalizedText = normalizeThreadSearchHighlightText(args.text);
+  const mappedText = /\P{ASCII}/u.test(args.text)
+    ? normalizeThreadSearchHighlightText(args.text)
+    : null;
+  const normalizedText = mappedText?.text ?? args.text.toLocaleLowerCase();
   const uniqueTokens = [
     ...new Set(
       args.tokens
@@ -880,15 +883,15 @@ function findHighlightRanges(args: {
 
   for (const token of uniqueTokens) {
     let offset = 0;
-    while (offset < normalizedText.text.length) {
-      const start = normalizedText.text.indexOf(token, offset);
+    while (offset < normalizedText.length) {
+      const start = normalizedText.indexOf(token, offset);
       if (start === -1) {
         break;
       }
       const end = start + token.length;
       ranges.push({
-        start: normalizedText.originalStarts[start] ?? 0,
-        end: normalizedText.originalEnds[end - 1] ?? args.text.length,
+        start: mappedText?.originalStarts[start] ?? start,
+        end: mappedText?.originalEnds[end - 1] ?? end,
       });
       offset = start + token.length;
     }

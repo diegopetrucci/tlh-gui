@@ -552,8 +552,7 @@ the checkout-specific URLs, data directory, and logs directory. Stop it with
 Ctrl-C. For desktop-only changes, start
 `pnpm exec turbo run dev --filter=@bb/desktop` in a second terminal.
 
-Use the Node version in `.nvmrc` (22.23.4). Desktop development requires
-Node 22.23.4 or newer in the Node 22 release line.
+Use the Node version in `.nvmrc` (24.24.0) for desktop development.
 
 For CLI QA, `pnpm bb:dev` derives this checkout's server and daemon endpoints.
 In the test shell, clear inherited endpoint and thread context overrides first

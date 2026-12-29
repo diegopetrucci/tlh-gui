@@ -90,7 +90,8 @@ export const FAQ_GET_STARTED: CompareFaq = {
         Download bb for <a href="/download/macos">macOS</a> (Apple Silicon),{" "}
         <a href={WINDOWS_DOWNLOAD_URL}>Windows (Alpha)</a>, or{" "}
         <a href="/download/linux">Linux (Alpha)</a>. On an Intel Mac, run{" "}
-        <code>npx bb-app@latest</code>, which needs Node.js 22.19 or later.
+        <code>npx bb-app@latest</code>, which needs Node.js 24.24.0+ or
+        26.15.1+.
       </li>
       <li>
         Install and sign in to a coding agent, like Claude Code, Codex, Cursor,
