@@ -30,6 +30,7 @@ const ANSI_THEME_COLORS: Record<number, string> = {
   14: "var(--ansi-14)",
   15: "var(--ansi-15)",
 };
+const PLAIN_TERMINAL_TEXT = /^[\t\n\x20-\x7e]+$/u;
 const ANSI_COLOR_INDEXES = Object.keys(ANSI_THEME_COLORS).map(Number);
 const BACKGROUND_RESET_STYLE = "background-color:var(--background)";
 const BACKGROUND_RESET_CONTRAST_STYLE = `${BACKGROUND_RESET_STYLE};color:var(--foreground)`;
@@ -65,13 +66,17 @@ export function TerminalOutputBlock({
   output,
   streaming,
 }: TerminalOutputBlockProps) {
-  const renderedOutputHtml = useMemo(
-    () =>
-      output.length > 0
-        ? addBackgroundContrastColors(ANSI_TO_HTML.toHtml(output))
-        : null,
-    [output],
-  );
+  const renderedOutput = useMemo(() => {
+    if (!output) return null;
+    if (
+      PLAIN_TERMINAL_TEXT.test(output) &&
+      !output.includes("background-color:var(")
+    ) {
+      return <div>{output}</div>;
+    }
+    const html = addBackgroundContrastColors(ANSI_TO_HTML.toHtml(output));
+    return html ? <div dangerouslySetInnerHTML={{ __html: html }} /> : null;
+  }, [output]);
 
   const showExitCode = exitCode !== null;
 
@@ -93,14 +98,14 @@ export function TerminalOutputBlock({
             {line}
           </div>
         ))}
-        {renderedOutputHtml ? (
+        {renderedOutput ? (
           <TimelineDetailScroll
             size="base"
             streaming={streaming}
             className="mt-1.5"
             scrollClassName="whitespace-pre leading-tight text-muted-foreground"
           >
-            <div dangerouslySetInnerHTML={{ __html: renderedOutputHtml }} />
+            {renderedOutput}
           </TimelineDetailScroll>
         ) : null}
         {showExitCode ? (
