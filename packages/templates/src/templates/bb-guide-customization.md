@@ -483,8 +483,7 @@ provider CLIs, and agent shells keep the user's Node networking defaults. Config
 `HTTPS_PROXY`, and `NO_PROXY` with `bb-app env set` or in the launch environment;
 include `localhost,127.0.0.1,::1` in `NO_PROXY`. `NODE_EXTRA_CA_CERTS` adds a PEM
 bundle. `NODE_USE_SYSTEM_CA=0` and `NODE_USE_ENV_PROXY=0` opt out of the defaults.
-Restart bb after changes. Proxy support requires Node 22.21+, 24.5+, or 26;
-daemon WebSockets follow it, but other custom socket/agent libraries can still
-bypass it.
+Restart bb after changes. Daemon WebSockets follow the proxy settings, but
+libraries that use custom sockets or agents can still bypass them.
 
 Resume interrupted threads after a restart is available in Settings → General (default on). Turn it off with `bb settings general resumeThreadsAfterRestart false` (or `true` to turn it back on), or through the SDK’s `system.updateGeneralSettings`. Existing experiment opt-ins and explicit off choices are preserved.

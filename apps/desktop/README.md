@@ -56,7 +56,8 @@ Node runtime:
 pnpm exec turbo run start --filter=@bb/desktop
 ```
 
-Electron is pinned to `44.12.1`, which bundles Node 24.23.0 and covers the October 2026 Node advisory and the Node 24.22.3 security set; see [platform support](../../docs/platform-support.md#desktop-security-note-verified-november-2026). macOS builds require macOS 13 (Ventura) or
+Electron `44.13.3` bundles Node 24.24.0 with the December 2026 security fixes.
+See [platform support](../../docs/platform-support.md#desktop-security-note). macOS builds require macOS 13 (Ventura) or
 newer. The bundled `bb-app` runtime uses `better-sqlite3@13.0.3`, whose N-API
 binaries work with Electron without an ABI-specific rebuild. The packaging
 hook opens an in-memory database with Electron before accepting the packaged

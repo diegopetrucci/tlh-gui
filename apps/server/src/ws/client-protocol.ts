@@ -1,8 +1,4 @@
-import {
-  clientMessageSchema,
-  realtimeSubscriptionTargetKey,
-  type PongMessage,
-} from "@bb/domain";
+import { clientMessageSchema, type PongMessage } from "@bb/domain";
 import { parseSocketMessage } from "./decode-payload.js";
 import type { NotificationHub } from "./hub.js";
 
@@ -32,23 +28,17 @@ export function onClientSocketMessage(
 
   switch (parsed.type) {
     case "subscribe":
-      for (const target of parsed.targets ??
-        (parsed.target ? [parsed.target] : [])) {
-        hub.subscribe(
-          socket,
-          target,
-          parsed.timelineTags === undefined
-            ? undefined
-            : (parsed.timelineTags[realtimeSubscriptionTargetKey(target)] ??
-                null),
-        );
-      }
+      hub.subscribeMany(
+        socket,
+        parsed.targets ?? (parsed.target ? [parsed.target] : []),
+        parsed.timelineTags,
+      );
       break;
     case "unsubscribe":
-      for (const target of parsed.targets ??
-        (parsed.target ? [parsed.target] : [])) {
-        hub.unsubscribe(socket, target);
-      }
+      hub.unsubscribeMany(
+        socket,
+        parsed.targets ?? (parsed.target ? [parsed.target] : []),
+      );
       break;
     case "ping":
       socket.send(JSON.stringify(PONG_MESSAGE));

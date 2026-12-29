@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 env:
-  PRIMARY_NODE_VERSION: "22.23.4"
+  PRIMARY_NODE_VERSION: "24.24.0"
   PNPM_VERSION: "9.15.0"
 
 concurrency:
@@ -135,7 +135,7 @@ jobs:
   windows-foundation:
     needs: plan
     if: ${{ fromJSON(needs.plan.outputs.selection).foundation }}
-    name: Windows host packages (Node 22.x)
+    name: Windows host packages (Node 24.x)
     runs-on: blacksmith-4vcpu-windows-2025
     timeout-minutes: 15
     permissions:
@@ -201,7 +201,7 @@ jobs:
   windows-app-smoke:
     needs: plan
     if: ${{ fromJSON(needs.plan.outputs.selection).packaging }}
-    name: Windows app smoke (Node 22.x)
+    name: Windows app smoke (Node 24.x)
     runs-on: blacksmith-4vcpu-windows-2025
     timeout-minutes: 40
     permissions:
@@ -283,7 +283,7 @@ jobs:
   windows-desktop-smoke:
     needs: plan
     if: ${{ fromJSON(needs.plan.outputs.selection).packaging }}
-    name: Windows desktop smoke (Node 22.x)
+    name: Windows desktop smoke (Node 24.x)
     runs-on: blacksmith-4vcpu-windows-2025
     timeout-minutes: 40
     permissions:
@@ -352,7 +352,7 @@ jobs:
         run: node scripts/prune-turbo-cache.mjs --dir .turbo/cache --max-size-mb 256
 
   windows-tests:
-    name: Windows tests (${{ matrix.shard }}, Node 22.x)
+    name: Windows tests (${{ matrix.shard }}, Node 24.x)
     needs: plan
     if: ${{ fromJSON(needs.plan.outputs.selection)['windows-tests'].include[0] != null }}
     runs-on: ${{ (startsWith(matrix.shard, 'app-') || matrix.shard == 'plugins-2' || matrix.shard == 'packages-other') && 'blacksmith-8vcpu-windows-2025' || 'blacksmith-4vcpu-windows-2025' }}
@@ -491,7 +491,7 @@ jobs:
         run: node scripts/prune-turbo-cache.mjs --dir .turbo/cache --max-size-mb 256 --keep-run-summaries .turbo/runs
 
   static-checks:
-    name: Lint and typecheck (ubuntu-latest, Node 22.x)
+    name: Lint and typecheck (ubuntu-latest, Node 24.x)
     needs: plan
     if: ${{ fromJSON(needs.plan.outputs.selection).staticNeeded }}
     runs-on: blacksmith-4vcpu-ubuntu-2404
@@ -542,7 +542,7 @@ jobs:
   checks:
     needs: plan
     if: ${{ fromJSON(needs.plan.outputs.selection).buildNeeded }}
-    name: Checks (ubuntu-latest, Node 22.x)
+    name: Checks (ubuntu-latest, Node 24.x)
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 30
 
@@ -644,7 +644,7 @@ jobs:
   # suites are CPU-bound and previously fought each other (and the builds) for
   # the same 4 vCPUs, which made tests the critical path of every run.
   tests:
-    name: Tests (${{ matrix.shard }}, ubuntu-latest, Node 22.x)
+    name: Tests (${{ matrix.shard }}, ubuntu-latest, Node 24.x)
     needs: plan
     if: ${{ fromJSON(needs.plan.outputs.selection)['tests'].include[0] != null }}
     runs-on: blacksmith-4vcpu-ubuntu-2404
@@ -769,7 +769,7 @@ jobs:
         run: node scripts/prune-turbo-cache.mjs --dir .turbo/cache --max-size-mb 1024
 
   render-invariants:
-    name: Render invariants (ubuntu-latest, Node 22.x)
+    name: Render invariants (ubuntu-latest, Node 24.x)
     needs: plan
     if: ${{ fromJSON(needs.plan.outputs.selection).renderInvariants }}
     runs-on: blacksmith-4vcpu-ubuntu-2404
@@ -868,7 +868,7 @@ jobs:
   plugin-forks:
     needs: plan
     if: ${{ fromJSON(needs.plan.outputs.selection).forks }}
-    name: Plugin Fork Check (${{ matrix.shard }}, ubuntu-latest, Node 22.x)
+    name: Plugin Fork Check (${{ matrix.shard }}, ubuntu-latest, Node 24.x)
     runs-on: blacksmith-8vcpu-ubuntu-2404
     timeout-minutes: 20
 
@@ -1034,7 +1034,7 @@ jobs:
   package-smoke:
     needs: plan
     if: ${{ fromJSON(needs.plan.outputs.selection).packaging }}
-    name: Package Smoke (${{ matrix.os }}, Node 22.x)
+    name: Package Smoke (${{ matrix.os }}, Node 24.x)
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
 
@@ -1043,9 +1043,9 @@ jobs:
       matrix:
         include:
           - os: blacksmith-4vcpu-ubuntu-2404
-            node-version: "22.23.4"
+            node-version: "24.24.0"
           - os: blacksmith-6vcpu-macos-15
-            node-version: "22.23.4"
+            node-version: "24.24.0"
 
     steps:
       - name: Checkout repository
@@ -1111,11 +1111,7 @@ jobs:
       matrix:
         include:
           - os: blacksmith-4vcpu-ubuntu-2404
-            node-version: "24.22.1"
-          - os: blacksmith-4vcpu-ubuntu-2404
             node-version: "26.15.1"
-          - os: blacksmith-6vcpu-macos-15
-            node-version: "24.22.1"
           - os: blacksmith-6vcpu-macos-15
             node-version: "26.15.1"
 

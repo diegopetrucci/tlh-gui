@@ -222,10 +222,13 @@ settlement reports. The bridge listens on a Unix socket in a private temporary
 directory (a named pipe on Windows) and passes its address and a one-time token
 to pi in `BB_PI_BRIDGE_CHANNEL` and `BB_PI_BRIDGE_CHANNEL_TOKEN`. The extension
 removes both from its environment, connects once per pi process, and sends the
-token first; the bridge drops any connection that does not. Environment
-variables survive launchers, so pi works behind `cmd.exe` shims (npm, pnpm,
-the Pi installer), Bun's `pi.exe`, and wrappers that start pi as a child
-process, none of which forward extra stdio descriptors.
+token first; the bridge drops any connection that does not. The bridge deletes
+the temporary directory as soon as that connection is authenticated, or when the
+channel closes if pi never connected; a bridge that exits before pi connects
+leaves the directory behind. Environment variables survive launchers, so pi
+works behind `cmd.exe` shims (npm, pnpm, the Pi installer), Bun's `pi.exe`, and
+wrappers that start pi as a child process, none of which forward extra stdio
+descriptors.
 
 ## Tests
 

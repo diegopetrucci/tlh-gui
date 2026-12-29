@@ -9,14 +9,13 @@
 - Windows via Ubuntu on WSL2
 - Windows 11 x64 native host (alpha)
 
-Node.js security floors: 22.23.4, 24.22.1, and 26.15.1 on their respective
-release lines. The Node 26 minimum includes the [JSON parser fix for CVE-2026-143945](https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability).
-These versions also include the [October 2026 security fixes](https://nodejs.org/en/blog/vulnerability/october-2026-security-releases),
-including the native Brotli decoder fix and the eMudhra CA distrust update.
-Installation, adoption and start require a supported runtime. The installers
-check numeric version components on Node 22, 24 and 26. Use stable releases.
-They reject Node 23 and 25, and require a stable release on later majors,
-which excludes the affected Node 27 alpha builds.
+Use stable Node.js **24.24.0 or later on 24.x** or **26.15.1 or later on 26.x**.
+Node 22 is no longer supported. Both minimum versions include the
+[December 9 security fixes](https://nodejs.org/en/blog/vulnerability/december-2026-security-releases).
+Node 26 also needs the [December 17 JSON parser fix for CVE-2026-143945](https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability).
+Both lines retain the [October security fixes](https://nodejs.org/en/blog/vulnerability/october-2026-security-releases)
+for the native Brotli decoder and eMudhra CA trust.
+Installation, adoption and start require a supported runtime.
 
 On macOS and Linux, the POSIX installer also accepts stable Node 26.12.1
 through 26.15.0 for `--stop` and `--uninstall` only. It still checks local
@@ -25,27 +24,19 @@ Cleanup waits for the recorded port to close without parsing a status response
 on the old runtime. If another listener holds the port, inspect it before
 retrying. Upgrade Node before starting the machine again.
 
-The root package permits patched 22/24 and 26.15.1 or newer. The `bb-app` npm
-`engines` field lists the three supported even release lines; npm normally
-surfaces an engine mismatch as a warning. Direct launcher execution and already-installed machine lifecycle commands
-also rely on the operator maintaining a patched runtime; these changes do not
-add a universal startup guard. `.nvmrc` and primary CI pin 22.23.4;
-compatibility smoke pins 24.22.1 and 26.15.1.
+The root package and installers also accept stable releases above 26.
+The `bb-app` npm `engines` field lists only the two supported LTS lines.
+npm usually warns on an engine mismatch. Direct launcher execution and
+existing services still rely on the operator to keep the runtime patched.
+`.nvmrc`, mise and primary CI pin 24.24.0. Compatibility smoke tests use 26.15.1.
 
-### Desktop security note (verified November 2026)
+### Desktop security note
 
-Electron is pinned to 44.12.1. Its [DEPS](https://github.com/electron/electron/blob/v44.12.1/DEPS)
-selects Node v24.23.0, which covers CVE-2026-111497 (fixed in Node 24.22.1) and
-the Node 24.22.3 security release set, including the remotely reachable TLS
-crash. The Node TLS patch that blocks compromised eMudhra public keys is also
-included. Keep Electron at 44.12.1 or newer; the earlier 44.9.3 and 44.10.2 pins
-bundled Node 24.22.0 and 24.22.2 and are not acceptable.
-
-Packaged server and daemon children use Electron with `ELECTRON_RUN_AS_NODE=1`.
-Upgrading host Node, updating npm Undici, or fixing only CA trust does not patch
-that decoder. Account Pooler and hosted account requests use native fetch;
-remote compressed responses can reach it. No application-level decoder
-workaround is claimed here.
+[Electron 44.13.3](https://releases.electronjs.org/history/2026-12-17)
+bundles Node 24.24.0. The previous Electron 44.12.1 bundled Node 24.23.0,
+which lacks the December 9 security fixes. Packaged server and daemon
+children run under Electron with `ELECTRON_RUN_AS_NODE=1`. Upgrading the host
+Node installation leaves their bundled runtime unchanged.
 
 Upgrade the source/npm host runtime and rebuild native modules as needed.
 Service registrations can store an absolute Node executable path. Check that
@@ -61,8 +52,7 @@ runtime. Custom Dockerfiles need their own runtime and CA review. The Dockerfile
 installs Debian `ca-certificates`; deployment must verify a patched package
 (at least `20250419~deb12u2` for Bookworm) and any custom trust sources.
 Desktop users must install the rebuilt tlh desktop app (the release that ships
-Electron 44.12.1 or newer); a source patch does not update running or already
-distributed applications.
+Electron 44.13.3 or newer). A source patch does not update existing installations.
 
 Windows has two host paths. Inside WSL2 the Linux stack runs unchanged:
 
@@ -238,17 +228,22 @@ rebuild the native dependency, for example `npm rebuild better-sqlite3`.
 
 ## CI And Validation
 
+The fork runs `tlh-ci.yml` on Node 24.24.0. Its desktop tests verify the
+Node version bundled in Electron against the `bb-app` engine range.
+The following matrix describes the upstream `ci.yml` workflow, which is
+disabled in this fork.
+
 - GitHub Actions uses Ubuntu as the required support gate for build,
   typecheck, lint, test, and Linux smoke coverage.
-- Full build, typecheck, lint, and test checks run on Ubuntu with Node.js 22
+- Full build, typecheck, lint, and test checks run on Ubuntu with Node.js 24
   only.
 - Pull requests run the `bb-app` tarball smoke on Ubuntu and macOS with Node.js
-  22, validating the packed npm artifact through `npx --package`.
+  24, validating the packed npm artifact through `npx --package`.
 - Pushes to `main` and manually dispatched CI runs also run the `bb-app` tarball
-  smoke on Ubuntu and macOS with Node.js 24 and 26.
-- Branch protection should require `Checks (ubuntu-latest, Node 22.x)`,
-  `Package Smoke (ubuntu-latest, Node 22.x)`, and
-  `Package Smoke (macos-latest, Node 22.x)`. The Node.js 24 and 26 compatibility
+  smoke on Ubuntu and macOS with Node.js 26.
+- Branch protection should require `Checks (ubuntu-latest, Node 24.x)`,
+  `Package Smoke (blacksmith-4vcpu-ubuntu-2404, Node 24.x)`, and
+  `Package Smoke (blacksmith-6vcpu-macos-15, Node 24.x)`. The Node.js 26 compatibility
   smoke jobs do not run on pull requests and should not be configured as
   required PR checks.
 - Native Windows CI runs on every pull request, described in
