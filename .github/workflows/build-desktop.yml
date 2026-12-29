@@ -21,7 +21,7 @@ on:
 env:
   BB_DESKTOP_RELEASE_CHANNEL: ${{ inputs.release_channel == 'nightly' && 'nightly' || 'latest' }}
   CSC_IDENTITY_AUTO_DISCOVERY: "false"
-  NODE_VERSION: "22.23.4"
+  NODE_VERSION: "24.24.0"
   PNPM_VERSION: "9.15.0"
   RELEASE_CHANNEL: ${{ inputs.release_channel || 'qa' }}
   REQUESTED_VERSION: ${{ inputs.version }}

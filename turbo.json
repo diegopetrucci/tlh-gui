@@ -696,10 +696,17 @@
       "dependsOn": ["//#ensure-native-modules", "@bb/cli#build", "topo"],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/.nvmrc",
+        "$TURBO_ROOT$/apps/cli/src/commands/server-machine-service.ts",
+        "$TURBO_ROOT$/apps/server/src/assets/install-machine.sh",
+        "$TURBO_ROOT$/apps/server/src/assets/install-machine-windows.mjs",
+        "$TURBO_ROOT$/packages/bb-app/package.json",
         "$TURBO_ROOT$/.github/actions/setup-workspace/**",
         "$TURBO_ROOT$/.github/actions/setup-workspace-tools/**",
         "$TURBO_ROOT$/.github/actions/cache-workspace/**",
         "$TURBO_ROOT$/.github/workflows/ci.yml",
+        "$TURBO_ROOT$/.github/workflows/tlh-ci.yml",
+        "$TURBO_ROOT$/.github/workflows/tlh-release-desktop.yml",
         "$TURBO_ROOT$/.github/workflows/ci-cache-maintenance.yml",
         "$TURBO_ROOT$/scripts/lib/**",
         "$TURBO_ROOT$/scripts/forkable-plugins.json",
@@ -771,7 +778,11 @@
     "@bb/desktop#test": {
       "env": ["VITEST_MAX_WORKERS"],
       "dependsOn": ["//#ensure-native-modules", "topo"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/vitest*.ts"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/bb-app/package.json",
+        "$TURBO_ROOT$/vitest*.ts"
+      ],
       "passThroughEnv": ["DISPLAY"]
     },
     // plugin-scaffold-external packs @get-bb/plugin-sdk (prepack rebuilds its
